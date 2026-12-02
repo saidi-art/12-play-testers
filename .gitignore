@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Netlify publish directory, built by scripts/build_site.sh
+dist/

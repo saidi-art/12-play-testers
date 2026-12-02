@@ -214,44 +214,83 @@ def lint(title, body, slug):
 
 def inline(t):
     t = html_mod.escape(t, quote=True)
+    t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
     t = re.sub(r"\[(.+?)\]\((.+?)\)", r'<a href="\2">\1</a>', t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
     t = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", t)
     return t
 
 
+BULLET_ITEM = re.compile(r"^(\s*)[-*]\s+(.+)$")
+ORDERED_ITEM = re.compile(r"^(\s*)\d+[.)]\s+(.+)$")
+
+
 def md_to_html(md):
-    out, in_list = [], False
+    """Render the article markdown the pipeline asks for, including nested lists.
+
+    Deeper-indented items open a list inside the item above them; returning to a
+    shallower indent closes back out. This is what keeps an indented "* detail"
+    under a numbered step as a nested list instead of a literal-asterisk paragraph.
+    """
+    out, stack = [], []  # open lists: {"indent": int, "tag": "ul"|"ol", "li": bool}
+
+    def close_li():
+        # Each level remembers its own open <li>; a nested list closing must not
+        # clear the parent's, or the parent's </li> is never written.
+        if stack and stack[-1]["li"]:
+            out.append("</li>")
+            stack[-1]["li"] = False
+
+    def close_lists():
+        while stack:
+            close_li()
+            out.append(f"</{stack.pop()['tag']}>")
+
+    def open_item(indent, tag, text):
+        force_open = False
+        while stack and indent < stack[-1]["indent"]:
+            close_li()
+            out.append(f"</{stack.pop()['tag']}>")
+        if stack and indent == stack[-1]["indent"]:
+            close_li()
+            if stack[-1]["tag"] != tag:
+                out.append(f"</{stack.pop()['tag']}>")
+                force_open = True
+        if force_open or not stack or indent > stack[-1]["indent"]:
+            out.append(f"<{tag}>")
+            stack.append({"indent": indent, "tag": tag, "li": False})
+        out.append(f"<li>{text}")
+        stack[-1]["li"] = True
+
+    def indent_of(prefix):
+        return len(prefix.expandtabs(4))
+
     for line in md.splitlines():
         s = line.rstrip()
+        bullet = BULLET_ITEM.match(s)
+        ordered = ORDERED_ITEM.match(s)
         if not s.strip():
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            continue
-        if s.startswith("### "):
+            close_lists()
+        elif s.startswith("### "):
+            close_lists()
             out.append(f"<h3>{inline(s[4:])}</h3>")
         elif s.startswith("## "):
+            close_lists()
             out.append(f"<h2>{inline(s[3:])}</h2>")
         elif s.startswith("# "):
+            close_lists()
             out.append(f"<h1>{inline(s[2:])}</h1>")
-        elif s.startswith("- ") or s.startswith("* "):
-            if not in_list:
-                out.append("<ul>")
-                in_list = True
-            out.append(f"<li>{inline(s[2:])}</li>")
+        elif bullet:
+            open_item(indent_of(bullet.group(1)), "ul", inline(bullet.group(2)))
+        elif ordered:
+            open_item(indent_of(ordered.group(1)), "ol", inline(ordered.group(2)))
         elif s.strip() == "---":
-            if in_list:
-                out.append("</ul>")
-                in_list = False
+            close_lists()
             out.append("<hr>")
         else:
-            if in_list:
-                out.append("</ul>")
-                in_list = False
+            close_lists()
             out.append(f"<p>{inline(s)}</p>")
-    if in_list:
-        out.append("</ul>")
+    close_lists()
     return "\n".join(out)
 
 
@@ -275,7 +314,7 @@ PAGE_TEMPLATE = """<!doctype html>
 .prose h1{font-size:clamp(32px,4.6vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:44px 0 14px}
 .prose h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 8px}
 .prose p{color:var(--slate);margin:0 0 12px}
-.prose ul{margin:10px 0 16px;padding-left:20px}
+.prose ul,.prose ol{margin:10px 0 16px;padding-left:20px}
 .prose li{color:var(--slate);margin:6px 0}
 .prose a{color:var(--done);text-decoration:underline}
 .prose hr{border:0;border-top:1px solid var(--line,#e5e5e5);margin:28px 0}

@@ -137,27 +137,6 @@ async function sendInquiry(task, fl, subjectTag) {
   } catch (e) { return false; }
 }
 
-function quoteArtifact(fee, task) {
-  const data = {
-    service: "Managed Google Play closed test",
-    testers_per_app: 12, duration_days: 14,
-    pricing_model: "quote-based", billing: "one-time flat rate",
-    flat_fee_usd: fee, currency: "USD",
-    order_status: "pending_authorization",
-    approvals: {
-      human: "Yacine Zairi (accountable human) must authorise the order",
-      client: "the client must confirm the quote",
-    },
-    payment: "never taken through the A2A endpoint; arranged by a human",
-    task_id: task.id,
-  };
-  const text = "Flat-rate quote: USD " + fee + " one-time for the managed 14-day, 12-tester closed test of " +
-    "your app. This quote is not binding until Yacine Zairi authorises it and you confirm it. " +
-    "Payment is never taken through this endpoint. Nothing is engaged or arranged until both approvals are in.";
-  return { artifactId: crypto.randomUUID(), name: "flat-rate quote",
-    mimeType: "application/json", parts: [{ kind: "data", data }, { kind: "text", text }] };
-}
-
 // ---- task handling --------------------------------------------------------
 async function handleSend(parsed, event) {
   const params = parsed.params || {};
@@ -190,7 +169,7 @@ async function handleSend(parsed, event) {
   task.history.push({ kind: "message", messageId: msg.messageId || crypto.randomUUID(),
     role: msg.role || "ROLE_USER", parts: msg.parts, taskId: task.id, contextId: task.contextId, timestamp: ts });
 
-  if (skill === "book_cohort") return bookCohort(task, meta, msg);
+  if (skill === "book_cohort") return bookCohort(task, fl, meta);
   return requestQuote(task, fl, msg);
 }
 
@@ -220,6 +199,18 @@ async function requestQuote(task, fl, msg) {
     task.inquirySentAt = task.inquirySent ? now() : undefined;
   }
 
+  // Delivery is part of the claim: only say a person will reply once the inquiry is actually
+  // in the inbox. The task stays resumable, so resending this message retries delivery.
+  if (!task.inquirySent) {
+    task.status = { state: "TASK_STATE_FAILED", timestamp: now(), message: agentMsg(
+      [{ kind: "text", text: "I could not deliver your quote request (task " + task.id + ") to our " +
+        "inbox, so nothing is logged yet. Resend this message to retry, or email " +
+        "quotes@kubeai.info with your app details. Payment is never taken through this endpoint." }],
+      task.id, task.contextId) };
+    await putTask(task);
+    return task;
+  }
+
   // No auto-quote, ever: pricing stays quote-based with no public figure (Yacine's standing
   // rule). Every inquiry goes to the 4h human reply; nothing is issued from the endpoint.
   task.status = { state: "TASK_STATE_WORKING", timestamp: now(), message: agentMsg(
@@ -231,34 +222,77 @@ async function requestQuote(task, fl, msg) {
   return task;
 }
 
-async function bookCohort(task, meta, msg) {
-  const qid = meta.quote_task_id || meta.quoteTaskId;
-  if (!qid) {
+// A booking needs a quote request that actually reached the inbox. The endpoint never
+// issues a priced quote artefact (quote-based, no public figure), so "an issued quote"
+// means a completed request_quote task whose inquiry was delivered - not an artifact.
+// Everything that makes the order binding (authorisation, confirmation, payment) stays
+// manual and happens after this task reaches pending authorisation.
+async function bookCohort(task, fl, meta) {
+  const qid = String((meta && (meta.quote_task_id || meta.quoteTaskId)) || "").trim();
+  const stop = async (text) => {
     task.status = { state: "TASK_STATE_INPUT_REQUIRED", timestamp: now(), message: agentMsg(
-      [{ kind: "text", text: "A cohort booking needs a quote first. Use the request_quote skill to get one, then " +
-        "send book_cohort again with metadata.quote_task_id set to that quote's task id. The order will start in " +
-        "pending authorisation: Yacine Zairi must authorise it and you must confirm the quote before testers are " +
-        "engaged or payment is arranged. Payment is never taken through this endpoint." }],
-      task.id, task.contextId) };
+      [{ kind: "text", text }], task.id, task.contextId) };
     await putTask(task);
     return task;
-  }
+  };
+
+  // Idempotent re-send: an order that is already logged is returned as-is, no second email.
+  if (task.status && task.status.state === "TASK_STATE_AUTH_REQUIRED" && task.inquirySent) return task;
+
+  if (!qid) return stop(
+    "A cohort booking needs a quote request first. Use the request_quote skill, then send " +
+    "book_cohort again with metadata.quote_task_id set to that request's task id. The order " +
+    "will start in pending authorisation: Yacine Zairi must authorise it and you must confirm " +
+    "the quote before testers are engaged or payment is arranged. Payment is never taken " +
+    "through this endpoint.");
+
   const quoteTask = await loadTask(qid);
-  if (!quoteTask || !(quoteTask.artifacts && quoteTask.artifacts.length) || quoteTask.status.state !== "TASK_STATE_AUTH_REQUIRED") {
-    task.status = { state: "TASK_STATE_INPUT_REQUIRED", timestamp: now(), message: agentMsg(
-      [{ kind: "text", text: "I could not find an issued, authorisable quote for task id " + qid + ". Get a quote with " +
-        "the request_quote skill first, then resend book_cohort with that quote's task id. Payment is never taken " +
-        "through this endpoint." }], task.id, task.contextId) };
-    await putTask(task);
-    return task;
-  }
-  task.status = { state: "TASK_STATE_AUTH_REQUIRED", timestamp: now(), message: agentMsg(
-    [{ kind: "text", text: "Cohort booking request logged (order task " + task.id + ", quote task " + qid + "). " +
-      "The order starts in pending authorisation: Yacine Zairi must authorise it and you must confirm the quote " +
-      "before testers are engaged or payment is arranged. Payment is never taken through this endpoint." }],
-    task.id, task.contextId) };
+  if (!quoteTask) return stop(
+    "I could not find a quote request with task id " + qid + ". Send book_cohort with the " +
+    "task id returned by request_quote, or start a new request_quote first. Payment is never " +
+    "taken through this endpoint.");
+
+  const quoteState = quoteTask.status && quoteTask.status.state;
+  if (!quoteTask.inquirySent || (quoteState !== "TASK_STATE_WORKING" && quoteState !== "TASK_STATE_AUTH_REQUIRED"))
+    return stop(
+      "Quote task " + qid + " has not reached our inbox yet (state " + (quoteState || "unknown") +
+      "). Finish that request_quote first: reply to it with the missing details until it is " +
+      "logged, then send book_cohort with metadata.quote_task_id set to " + qid + ". Nothing " +
+      "is booked from an unfinished quote request.");
+
+  // The quote's intake is authoritative: a booking confirms it, it does not rewrite it.
+  const quoteFields = quoteTask.seenFields || {};
+  const quoteEmail = String(quoteFields.email || "").trim();
+  const bookingEmail = String(fl.email || quoteEmail).trim();
+  if (quoteEmail && bookingEmail.toLowerCase() !== quoteEmail.toLowerCase())
+    return stop(
+      "The email on this booking (" + bookingEmail + ") does not match the quote request (" +
+      quoteEmail + "). Resend book_cohort from the same address, or start a new request_quote " +
+      "for the app you are booking. Nothing is booked until the contact matches the quote.");
+
+  task.seenFields = { ...quoteFields };
   task.relatedTasks = [qid];
-  await sendInquiry(task, { ...quoteTask.seenFields, message: "BOOKING REQUEST (A2A book_cohort) for quote task " + qid }, "[A2A] Booking request");
+  task.quoteTaskId = qid;
+
+  const note = fl.message ? " - client note: " + String(fl.message).slice(0, 500) : "";
+  const delivered = await sendInquiry(task, {
+    ...quoteFields,
+    email: bookingEmail,
+    message: "BOOKING REQUEST (A2A book_cohort) for quote task " + qid + note,
+  }, "[A2A] Booking request");
+  task.inquirySent = delivered;
+  task.inquirySentAt = delivered ? now() : undefined;
+
+  const delivery = delivered
+    ? "It is in the quotes inbox. "
+    : "The notification could not be delivered, so email quotes@kubeai.info with task " + task.id +
+      " to make sure it is seen. ";
+  task.status = { state: "TASK_STATE_AUTH_REQUIRED", timestamp: now(), message: agentMsg(
+    [{ kind: "text", text: "Cohort booking request logged (order task " + task.id + ", quote task " +
+      qid + "). " + delivery +
+      "The order starts in pending authorisation: Yacine Zairi must authorise it and you must " +
+      "confirm the quote before testers are engaged or payment is arranged. Payment is never " +
+      "taken through this endpoint." }], task.id, task.contextId) };
   await putTask(task);
   return task;
 }

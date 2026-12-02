@@ -1,0 +1,56 @@
+name: Site checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: JavaScript syntax
+        run: |
+          node --check app.js
+          node --check netlify/functions/a2a.js
+
+      - name: Python syntax
+        run: python3 -m py_compile scripts/*.py
+
+      - name: Every JSON file parses
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          files = sorted(glob.glob("**/*.json", recursive=True))
+          for path in files:
+              with open(path, encoding="utf-8") as fh:
+                  json.load(fh)
+          print(f"{len(files)} JSON files parse")
+          PY
+
+      - name: Internal links and anchors
+        run: python3 scripts/check_links.py
+
+      - name: Stage the public site
+        run: bash scripts/build_site.sh
+
+      - name: A2A endpoint tests
+        run: node --test tests/*.test.js

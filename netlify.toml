@@ -1,5 +1,8 @@
 [build]
-  publish = "."
+  # Stage only public site assets into dist/ (see scripts/build_site.sh). Publishing the
+  # repo root used to expose scripts/queue.json, netlify/functions/a2a.js and package.json.
+  command = "bash scripts/build_site.sh"
+  publish = "dist"
 
 # Legacy agent availability path: 301 to the canonical file (brief item 3)
 [[redirects]]
@@ -8,30 +11,8 @@
   status = 301
   force = true
 
-# Planned API and MCP stubs served as JSON at the directory root (brief item 4)
-[[redirects]]
-  from = "/api"
-  to = "/api/index.json"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/api/"
-  to = "/api/index.json"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/mcp"
-  to = "/mcp/index.json"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/mcp/"
-  to = "/mcp/index.json"
-  status = 200
-  force = true
+# /api/ and /mcp/ serve their docs pages by directory indexing; the JSON stubs stay at
+# /api/index.json and /mcp/index.json (force-serving them at /api/ hid the docs pages).
 
 # Content negotiation: text/markdown on the home page gets the markdown twin (brief item 1)
 [[edge_functions]]
