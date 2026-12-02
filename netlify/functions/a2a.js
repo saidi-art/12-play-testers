@@ -84,6 +84,14 @@ function clientIp(event) {
     .split(",")[0].trim() || "unknown";
 }
 
+// A denial is logged with the budget and client that caused it, so a real client being
+// blocked can be traced from the function log (the daily check alerts on the 429 itself).
+function logRateLimit(budget, ip, limit, windowSec, retryAfter, extra) {
+  console.warn("a2a rate limit " + JSON.stringify({
+    budget, ip, limit, window_seconds: windowSec, retry_after_seconds: retryAfter, ...(extra || {}),
+  }));
+}
+
 // ---- persistence ----------------------------------------------------------
 let _store; // undefined = not tried, false = unavailable, object = store
 const _mem = new Map();
@@ -183,9 +191,17 @@ function missingFields(fl) {
 async function sendInquiry(task, fl, subjectTag) {
   const ip = task.clientIp || "unknown";
   const perIp = await takeBudget("inquiry:" + ip, RATE.inquiries.limit, RATE.inquiries.window);
-  if (!perIp.ok) return { ok: false, throttled: true, retryAfter: perIp.retryAfter };
+  if (!perIp.ok) {
+    logRateLimit("inquiry", ip, RATE.inquiries.limit, RATE.inquiries.window, perIp.retryAfter,
+      { task_id: task.id, inquiry: subjectTag });
+    return { ok: false, throttled: true, retryAfter: perIp.retryAfter };
+  }
   const service = await takeBudget("inquiry:global", RATE.globalInquiries.limit, RATE.globalInquiries.window);
-  if (!service.ok) return { ok: false, throttled: true, retryAfter: service.retryAfter };
+  if (!service.ok) {
+    logRateLimit("inquiry:global", ip, RATE.globalInquiries.limit, RATE.globalInquiries.window,
+      service.retryAfter, { task_id: task.id, inquiry: subjectTag });
+    return { ok: false, throttled: true, retryAfter: service.retryAfter };
+  }
 
   const body = {
     _subject: subjectTag + " - " + (fl.app_name || "unnamed app") + " (A2A task " + task.id + ")",
@@ -229,14 +245,18 @@ async function handleSend(parsed, event) {
   const ts = now();
   if (!task) {
     // New tasks are the write-heavy path; a client that needs more can resume by taskId.
-    const taskBudget = await takeBudget("task:" + clientIp(event), RATE.tasks.limit, RATE.tasks.window);
-    if (!taskBudget.ok)
+    const taskIp = clientIp(event);
+    const taskBudget = await takeBudget("task:" + taskIp, RATE.tasks.limit, RATE.tasks.window);
+    if (!taskBudget.ok) {
+      logRateLimit("task", taskIp, RATE.tasks.limit, RATE.tasks.window, taskBudget.retryAfter,
+        { message_id: msg.messageId });
       return rpcErr(parsed.id, -32005, "Rate limited", {
         retry_after_seconds: taskBudget.retryAfter,
         note: "Too many new tasks from this client. Resume an existing taskId, or email quotes@kubeai.info.",
       });
+    }
     task = { kind: "task", id: "task-" + crypto.randomUUID(), contextId: msg.contextId || crypto.randomUUID(),
-      createdAt: ts, history: [], seenFields: {}, clientIp: clientIp(event) };
+      createdAt: ts, history: [], seenFields: {}, clientIp: taskIp };
   }
   task.lastMessageId = msg.messageId || undefined;
   task.updatedAt = ts;
@@ -427,6 +447,7 @@ const handlerV1 = async (event) => {
   const ip = clientIp(event);
   const reqBudget = await takeBudget("request:" + ip, RATE.requests.limit, RATE.requests.window);
   if (!reqBudget.ok) {
+    logRateLimit("request", ip, RATE.requests.limit, RATE.requests.window, reqBudget.retryAfter);
     const limited = reply(429, rpcErr(null, -32005, "Rate limited", {
       retry_after_seconds: reqBudget.retryAfter,
       limits: {

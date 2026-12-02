@@ -27,6 +27,10 @@ EXPECTED = {
     "https://assurance.kubeai.info/a2a": 404,
     "https://assurance.kubeai.info/llms.txt": 200,
 }
+# The A2A endpoint's GET is a static descriptor; the abuse budgets only apply to POST, so the
+# rate-limit check has to POST. The baseline for this deliberately invalid probe is 400
+# (it carries no A2A-Version header).
+A2A_POST_URL = "https://play.kubeai.info/a2a"
 TITLE = "Site check: an endpoint is off its expected baseline"
 
 
@@ -39,6 +43,28 @@ def status(url):
         return e.code
     except Exception as e:
         return -1
+
+
+def post_a2a():
+    """POST an invalid A2A request. Returns (status, body text); 400 is the baseline.
+
+    A 429 means the endpoint's abuse budgets are refusing clients, so a real client may be
+    blocked even though every GET still looks healthy.
+    """
+    req = urllib.request.Request(
+        A2A_POST_URL,
+        method="POST",
+        data=b"{}",
+        headers={"Content-Type": "application/json",
+                 "User-Agent": "kubeai-daily-check/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read(600).decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(600).decode(errors="replace")
+    except Exception:
+        return -1, ""
 
 
 def gh(path, token, method="GET", body=None):
@@ -64,6 +90,20 @@ def main():
         print(f"{got:>4} (want {want}) {mark}: {url}")
         if got != want:
             breakages.append(f"- `{url}` returned **{got}** (expected {want})")
+
+    code, body = post_a2a()
+    mark = "ok" if code == 400 else "OFF BASELINE"
+    print(f"{code:>4} (want 400) {mark}: POST {A2A_POST_URL}")
+    if code == 429:
+        breakages.append(
+            f"- `POST {A2A_POST_URL}` returned **429** (rate limited): the abuse budgets "
+            "are refusing clients, so a real client may be blocked. Search the function "
+            "log for `a2a rate limit` to see which budget and client triggered it. "
+            f"Probe response: `{body.strip()[:300]}`")
+    elif code != 400:
+        breakages.append(
+            f"- `POST {A2A_POST_URL}` returned **{code}** (expected 400 for a request "
+            "without the A2A-Version header)")
 
     if not breakages:
         print("All endpoints on baseline.")

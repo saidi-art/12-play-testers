@@ -267,6 +267,36 @@ test("an IP that floods the endpoint gets 429 with Retry-After", async () => {
   assert.ok(Number(blocked.retryAfter) > 0, "Retry-After header is set");
 });
 
+test("rate-limit denials are logged with the budget and client", async () => {
+  const lines = [];
+  const original = console.warn;
+  console.warn = (msg) => lines.push(String(msg));
+  try {
+    useIp("logged-flood");
+    for (let i = 0; i < 151; i += 1) await post({}); // 150 fit the budget, the 151st is denied
+    useIp("logged-greedy");
+    for (let i = 0; i < 6; i += 1) await post(ask()); // the sixth inquiry is refused
+  } finally {
+    console.warn = original;
+  }
+
+  const records = lines
+    .filter((l) => l.startsWith("a2a rate limit "))
+    .map((l) => JSON.parse(l.slice("a2a rate limit ".length)));
+
+  const flood = records.filter((r) => r.budget === "request");
+  assert.equal(flood.length, 1, "the request denial is logged once");
+  assert.equal(flood[0].ip, "ip-logged-flood");
+  assert.equal(flood[0].limit, 150);
+  assert.ok(flood[0].retry_after_seconds > 0);
+
+  const inquiry = records.filter((r) => r.budget === "inquiry");
+  assert.equal(inquiry.length, 1, "the inquiry denial is logged once");
+  assert.equal(inquiry[0].ip, "ip-logged-greedy");
+  assert.match(inquiry[0].task_id, /^task-/);
+  assert.match(inquiry[0].inquiry, /Quote request/);
+});
+
 test("the per-IP inquiry budget stops a sixth email and blocks booking", async () => {
   useIp("greedy");
   const before = formspreeCalls().length;
