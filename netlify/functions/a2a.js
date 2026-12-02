@@ -19,6 +19,10 @@ const FORMSPREE = "https://formspree.io/f/xqppdyqb";
 const CATEGORIES = ["Productivity", "Games", "Education", "Health and fitness",
   "Finance", "Social and communication", "Tools and utilities", "Lifestyle", "Other"];
 const CONTACT_VIA = ["Email", "WhatsApp", "Telegram"];
+// Task ids are the only keys in the store that may be served as tasks. The same store also
+// holds rate-limit counters (rl:...) and message-index records (mid:...), so anything that
+// does not look like a task id must never be fetched.
+const TASK_ID = /^task-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const rpc = (id, result) => ({ jsonrpc: "2.0", id: id === undefined ? null : id, result });
 const rpcErr = (id, code, message, data) => ({
@@ -27,6 +31,58 @@ const rpcErr = (id, code, message, data) => ({
 });
 const A2A_CT = "application/a2a+json";
 const reply = (statusCode, body, ct) => ({ statusCode, headers: Object.assign({}, CORS, { "Content-Type": ct || "application/json; charset=utf-8" }), body: JSON.stringify(body, null, 2) });
+
+// ---- abuse limits ---------------------------------------------------------
+// This endpoint is open to any agent (no key) and every accepted inquiry sends an email
+// into the quotes inbox. The limits are generous for a real conversation and tight enough
+// that a script cannot flood the inbox, the Formspree quota or the task store.
+const MAX_BODY_BYTES = 32 * 1024;
+const MAX_FIELD_CHARS = 600;
+const MAX_PARTS = 12;
+const MAX_HISTORY = 20;
+const RATE = {
+  requests: { limit: 150, window: 600 },        // per IP, every POST (poll-tolerant: 15/min)
+  tasks: { limit: 20, window: 3600 },           // per IP, new tasks (bounds blob writes)
+  inquiries: { limit: 5, window: 3600 },        // per IP, emails actually sent
+  globalInquiries: { limit: 40, window: 3600 }, // service-wide, protects the inbox + form quota
+};
+
+const _rateMem = new Map();
+const windowLeft = (sec) => sec - (Math.floor(Date.now() / 1000) % sec);
+
+// Approximate fixed-window counter: Blobs when available (shared across instances),
+// per-instance memory otherwise. Read-modify-write is not atomic, which is fine for a
+// soft abuse limit; it is not used for anything a client could gain from racing.
+async function takeBudget(name, limit, windowSec) {
+  const key = "rl:" + name + ":" + Math.floor(Date.now() / 1000 / windowSec);
+  const s = store();
+  if (s) {
+    try {
+      const cur = (await s.get(key, { type: "json" })) || { count: 0 };
+      if (cur.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
+      await s.setJSON(key, { count: cur.count + 1 });
+      return { ok: true, retryAfter: 0 };
+    } catch (e) { /* fall back to memory */ }
+  }
+  const nowMs = Date.now();
+  const mem = _rateMem.get(key);
+  if (mem && mem.expires > nowMs) {
+    if (mem.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
+    mem.count += 1;
+    return { ok: true, retryAfter: 0 };
+  }
+  if (_rateMem.size > 500) {
+    for (const [k, v] of _rateMem) if (v.expires <= nowMs) _rateMem.delete(k);
+  }
+  _rateMem.set(key, { count: 1, expires: nowMs + windowSec * 1000 });
+  return { ok: true, retryAfter: 0 };
+}
+
+function clientIp(event) {
+  const h = (event && event.headers) || {};
+  return String(h["x-nf-client-connection-ip"] || h["x-forwarded-for"] || "")
+    .split(",")[0].trim() || "unknown";
+}
 
 // ---- persistence ----------------------------------------------------------
 let _store; // undefined = not tried, false = unavailable, object = store
@@ -41,12 +97,15 @@ function store() {
 }
 let _storeErr;
 async function putTask(t) {
+  // Keep the stored task bounded: repeated sends must not grow a blob without limit.
+  if (Array.isArray(t.history) && t.history.length > MAX_HISTORY) t.history = t.history.slice(-MAX_HISTORY);
   _mem.set(t.id, t);
   const s = store();
   if (s) { try { await s.setJSON(t.id, t); await s.setJSON("mid:" + (t.lastMessageId || "none"), { taskId: t.id }); } catch (e) {} }
   return t;
 }
 async function loadTask(id) {
+  if (typeof id !== "string" || !TASK_ID.test(id)) return null;
   const s = store();
   if (s) { try { const t = await s.get(id, { type: "json" }); if (t) { _mem.set(id, t); return t; } } catch (e) {} }
   return _mem.get(id) || null;
@@ -74,12 +133,12 @@ function extractFields(msg) {
     for (const [k, v] of Object.entries(o)) {
       const key = k.toLowerCase().replace(/[^a-z_]/g, "_");
       if (typeof v === "string" || typeof v === "number") {
-        const val = String(v).trim();
+        const val = String(v).trim().slice(0, MAX_FIELD_CHARS);
         if (val) f[key] = val;
       }
     }
   };
-  for (const p of msg.parts || []) {
+  for (const p of (msg.parts || []).slice(0, MAX_PARTS)) {
     if (p.kind === "data" && p.data) scan(p.data);
     else if (p.kind === "text" && typeof p.text === "string") {
       const t = p.text.trim();
@@ -119,7 +178,15 @@ function missingFields(fl) {
   return missing;
 }
 
+// The only place an email is sent, so every path that notifies the inbox (quote, booking,
+// retry) is covered by the same budgets.
 async function sendInquiry(task, fl, subjectTag) {
+  const ip = task.clientIp || "unknown";
+  const perIp = await takeBudget("inquiry:" + ip, RATE.inquiries.limit, RATE.inquiries.window);
+  if (!perIp.ok) return { ok: false, throttled: true, retryAfter: perIp.retryAfter };
+  const service = await takeBudget("inquiry:global", RATE.globalInquiries.limit, RATE.globalInquiries.window);
+  if (!service.ok) return { ok: false, throttled: true, retryAfter: service.retryAfter };
+
   const body = {
     _subject: subjectTag + " - " + (fl.app_name || "unnamed app") + " (A2A task " + task.id + ")",
     _gotcha: "",
@@ -133,8 +200,8 @@ async function sendInquiry(task, fl, subjectTag) {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),
     });
-    return r.ok;
-  } catch (e) { return false; }
+    return { ok: r.ok, throttled: false, retryAfter: 0 };
+  } catch (e) { return { ok: false, throttled: false, retryAfter: 0 }; }
 }
 
 // ---- task handling --------------------------------------------------------
@@ -161,8 +228,15 @@ async function handleSend(parsed, event) {
 
   const ts = now();
   if (!task) {
+    // New tasks are the write-heavy path; a client that needs more can resume by taskId.
+    const taskBudget = await takeBudget("task:" + clientIp(event), RATE.tasks.limit, RATE.tasks.window);
+    if (!taskBudget.ok)
+      return rpcErr(parsed.id, -32005, "Rate limited", {
+        retry_after_seconds: taskBudget.retryAfter,
+        note: "Too many new tasks from this client. Resume an existing taskId, or email quotes@kubeai.info.",
+      });
     task = { kind: "task", id: "task-" + crypto.randomUUID(), contextId: msg.contextId || crypto.randomUUID(),
-      createdAt: ts, history: [], seenFields: {} };
+      createdAt: ts, history: [], seenFields: {}, clientIp: clientIp(event) };
   }
   task.lastMessageId = msg.messageId || undefined;
   task.updatedAt = ts;
@@ -194,19 +268,26 @@ async function requestQuote(task, fl, msg) {
   // normalize + validate category loosely (accept any value, note non-standard ones)
   if (!CATEGORIES.includes(merged.category)) merged.category_note = "non-standard category value";
 
+  let send = { ok: task.inquirySent === true, throttled: false, retryAfter: 0 };
   if (!task.inquirySent) {
-    task.inquirySent = await sendInquiry(task, merged, "[A2A] Quote request");
-    task.inquirySentAt = task.inquirySent ? now() : undefined;
+    send = await sendInquiry(task, merged, "[A2A] Quote request");
+    task.inquirySent = send.ok;
+    task.inquirySentAt = send.ok ? now() : undefined;
   }
 
   // Delivery is part of the claim: only say a person will reply once the inquiry is actually
   // in the inbox. The task stays resumable, so resending this message retries delivery.
   if (!task.inquirySent) {
+    const text = send.throttled
+      ? "Too many quote requests from this client in the last hour, so nothing was sent (task " +
+        task.id + "). Try again in about " + Math.max(1, Math.ceil(send.retryAfter / 60)) +
+        " minutes, or email quotes@kubeai.info with your app details. Payment is never taken " +
+        "through this endpoint."
+      : "I could not deliver your quote request (task " + task.id + ") to our inbox, so nothing " +
+        "is logged yet. Resend this message to retry, or email quotes@kubeai.info with your app " +
+        "details. Payment is never taken through this endpoint.";
     task.status = { state: "TASK_STATE_FAILED", timestamp: now(), message: agentMsg(
-      [{ kind: "text", text: "I could not deliver your quote request (task " + task.id + ") to our " +
-        "inbox, so nothing is logged yet. Resend this message to retry, or email " +
-        "quotes@kubeai.info with your app details. Payment is never taken through this endpoint." }],
-      task.id, task.contextId) };
+      [{ kind: "text", text }], task.id, task.contextId) };
     await putTask(task);
     return task;
   }
@@ -229,8 +310,8 @@ async function requestQuote(task, fl, msg) {
 // manual and happens after this task reaches pending authorisation.
 async function bookCohort(task, fl, meta) {
   const qid = String((meta && (meta.quote_task_id || meta.quoteTaskId)) || "").trim();
-  const stop = async (text) => {
-    task.status = { state: "TASK_STATE_INPUT_REQUIRED", timestamp: now(), message: agentMsg(
+  const stop = async (text, state) => {
+    task.status = { state: state || "TASK_STATE_INPUT_REQUIRED", timestamp: now(), message: agentMsg(
       [{ kind: "text", text }], task.id, task.contextId) };
     await putTask(task);
     return task;
@@ -275,11 +356,19 @@ async function bookCohort(task, fl, meta) {
   task.quoteTaskId = qid;
 
   const note = fl.message ? " - client note: " + String(fl.message).slice(0, 500) : "";
-  const delivered = await sendInquiry(task, {
+  const send = await sendInquiry(task, {
     ...quoteFields,
     email: bookingEmail,
     message: "BOOKING REQUEST (A2A book_cohort) for quote task " + qid + note,
   }, "[A2A] Booking request");
+  if (send.throttled)
+    return stop(
+      "Too many requests from this client in the last hour, so this booking was not sent " +
+      "(task " + task.id + "). Try again in about " + Math.max(1, Math.ceil(send.retryAfter / 60)) +
+      " minutes, or email quotes@kubeai.info with quote task id " + qid +
+      ". Nothing is booked until it reaches us.",
+      "TASK_STATE_FAILED");
+  const delivered = send.ok;
   task.inquirySent = delivered;
   task.inquirySentAt = delivered ? now() : undefined;
 
@@ -320,10 +409,37 @@ const handlerV1 = async (event) => {
         "(a target, not a guarantee, 24/7). This endpoint does not compute or return a price. Get Task (tasks/get) " +
         "resumes by taskId. Streaming and push notifications are not supported. Every order stays pending " +
         "authorisation until Yacine Zairi authorises it and the client confirms the quote. Payment is never taken " +
-        "through this endpoint. Agent Card: " + CARD_URL,
+        "through this endpoint. Abuse limits: " + RATE.requests.limit + " POSTs per IP per 10 minutes, " +
+        RATE.tasks.limit + " new tasks per IP per hour, " + RATE.inquiries.limit +
+        " inquiries per IP per hour and " + RATE.globalInquiries.limit + " service-wide; over-limit " +
+        "calls get HTTP 429 or a JSON-RPC rate-limit error, and no email is sent. Payloads are capped " +
+        "at " + MAX_BODY_BYTES + " bytes. Agent Card: " + CARD_URL,
     });
   }
   if (m !== "POST") return reply(405, { error: "method_not_allowed", allowed: ["GET", "OPTIONS", "POST"] });
+
+  // Size first: refuse oversized payloads before parsing or counting them.
+  const bodyBytes = Buffer.byteLength(event.body || "", "utf8");
+  if (bodyBytes > MAX_BODY_BYTES)
+    return reply(413, rpcErr(null, -32600, "Payload too large", { limit_bytes: MAX_BODY_BYTES }));
+
+  // Then the per-IP request budget, so a script cannot hammer the endpoint or the task store.
+  const ip = clientIp(event);
+  const reqBudget = await takeBudget("request:" + ip, RATE.requests.limit, RATE.requests.window);
+  if (!reqBudget.ok) {
+    const limited = reply(429, rpcErr(null, -32005, "Rate limited", {
+      retry_after_seconds: reqBudget.retryAfter,
+      limits: {
+        requests_per_ip_per_10min: RATE.requests.limit,
+        new_tasks_per_ip_per_hour: RATE.tasks.limit,
+        inquiries_per_ip_per_hour: RATE.inquiries.limit,
+        inquiries_per_hour: RATE.globalInquiries.limit,
+      },
+    }), A2A_CT);
+    limited.headers["Retry-After"] = String(reqBudget.retryAfter);
+    return limited;
+  }
+
   if (!versionOk)
     return reply(400, rpcErr(null, -32009, "Version not supported", {
       "@type": "VersionNotSupportedError", supported: ["1.0"],

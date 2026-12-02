@@ -1,14 +1,17 @@
-// Offline tests for netlify/functions/a2a.js: quote intake, booking, delivery failures.
+// Offline tests for netlify/functions/a2a.js: quote intake, booking, delivery failures
+// and abuse limits.
 //
 // No network and no Netlify account: global fetch is stubbed for Formspree, and with
-// @netlify/blobs not installed the handler falls back to its in-memory task store.
-// Run with `npm test` (or `node --test tests/`).
+// @netlify/blobs not installed the handler falls back to its in-memory task and rate-limit
+// stores. Each test uses its own client IP so the per-IP budgets do not leak between tests.
+// Run with `npm test` (or `node --test tests/*.test.js`).
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const sent = [];
 let formspreeDown = false;
+let currentIp = "ip-default";
 
 globalThis.fetch = async (url, opts = {}) => {
   sent.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null });
@@ -23,14 +26,20 @@ globalThis.fetch = async (url, opts = {}) => {
 const fn = require("../netlify/functions/a2a.js");
 
 let seq = 0;
+const useIp = (name) => { currentIp = "ip-" + name; };
 
 async function post(body, version = "1.0") {
-  const headers = { "content-type": "application/json" };
+  const headers = {
+    "content-type": "application/json",
+    "x-nf-client-connection-ip": currentIp,
+  };
   if (version !== null) headers["a2a-version"] = version;
   const res = await fn.default(new Request("https://play.kubeai.info/a2a", {
-    method: "POST", headers, body: JSON.stringify(body),
+    method: "POST",
+    headers,
+    body: typeof body === "string" ? body : JSON.stringify(body),
   }));
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await res.json(), retryAfter: res.headers.get("retry-after") };
 }
 
 function send(parts, extra = {}) {
@@ -67,8 +76,8 @@ const taskText = (task) => task.status.message.parts[0].text;
 const formspreeCalls = () => sent.filter((call) => call.url.includes("formspree"));
 
 test("request_quote logs a complete inquiry and reports it as working", async () => {
-  const res = await post(ask());
-  const quote = res.body.result;
+  useIp("quote");
+  const quote = (await post(ask())).body.result;
 
   assert.equal(quote.status.state, "TASK_STATE_WORKING");
   assert.equal(quote.inquirySent, true);
@@ -78,6 +87,7 @@ test("request_quote logs a complete inquiry and reports it as working", async ()
 });
 
 test("request_quote asks for missing fields instead of sending", async () => {
+  useIp("partial");
   const before = formspreeCalls().length;
   const quote = (await post(ask({ category: undefined, email: undefined }))).body.result;
 
@@ -88,6 +98,7 @@ test("request_quote asks for missing fields instead of sending", async () => {
 });
 
 test("book_cohort books a delivered quote and links the two tasks", async () => {
+  useIp("booking");
   const quote = (await post(ask())).body.result;
   const order = (await post(book(quote.id))).body.result;
 
@@ -105,6 +116,7 @@ test("book_cohort books a delivered quote and links the two tasks", async () => 
 });
 
 test("booking an already-logged order again sends no second email", async () => {
+  useIp("resend");
   const quote = (await post(ask())).body.result;
   const order = (await post(book(quote.id))).body.result;
   const before = sent.length;
@@ -119,6 +131,7 @@ test("booking an already-logged order again sends no second email", async () => 
 });
 
 test("book_cohort rejects a missing quote id", async () => {
+  useIp("noquote");
   const order = (await post(send([{ kind: "text", text: "book me" }], {
     metadata: { skill_id: "book_cohort" },
   }))).body.result;
@@ -128,6 +141,7 @@ test("book_cohort rejects a missing quote id", async () => {
 });
 
 test("book_cohort rejects an unknown quote id", async () => {
+  useIp("unknown");
   const order = (await post(book("task-does-not-exist"))).body.result;
 
   assert.equal(order.status.state, "TASK_STATE_INPUT_REQUIRED");
@@ -135,6 +149,7 @@ test("book_cohort rejects an unknown quote id", async () => {
 });
 
 test("book_cohort rejects an unfinished quote", async () => {
+  useIp("unfinished");
   const partial = (await post(ask({ category: undefined }))).body.result;
   assert.equal(partial.status.state, "TASK_STATE_INPUT_REQUIRED");
 
@@ -144,6 +159,7 @@ test("book_cohort rejects an unfinished quote", async () => {
 });
 
 test("book_cohort rejects a contact that differs from the quote", async () => {
+  useIp("mismatch");
   const quote = (await post(ask())).body.result;
   const order = (await post(book(quote.id, { email: "someone-else@example.com" }))).body.result;
 
@@ -152,6 +168,7 @@ test("book_cohort rejects a contact that differs from the quote", async () => {
 });
 
 test("a failed quote delivery is reported honestly and stays retryable", async () => {
+  useIp("delivery");
   formspreeDown = true;
   try {
     const failed = (await post(ask())).body.result;
@@ -183,8 +200,91 @@ test("a failed quote delivery is reported honestly and stays retryable", async (
 });
 
 test("a request without A2A-Version is refused", async () => {
+  useIp("version");
   const res = await post(ask(), null);
 
   assert.equal(res.status, 400);
   assert.equal(res.body.error.code, -32009);
+});
+
+test("an oversized payload is refused before it is parsed", async () => {
+  useIp("big");
+  const res = await post("x".repeat(40 * 1024));
+
+  assert.equal(res.status, 413);
+  assert.equal(res.body.error.code, -32600);
+  assert.equal(res.body.error.data.limit_bytes, 32 * 1024);
+});
+
+test("tasks/get only serves real task ids", async () => {
+  useIp("keys");
+  const quote = (await post(ask())).body.result;
+  const ok = await post({ jsonrpc: "2.0", id: 1, method: "tasks/get", params: { taskId: quote.id } });
+  assert.equal(ok.body.result.id, quote.id, "a real task id still resolves");
+
+  // The store also holds rate-limit counters and the message index; those keys must never
+  // be served as tasks, by tasks/get or by resuming a task with them.
+  for (const bogus of [
+    "rl:request:203.0.113.9:12345",
+    "rl:inquiry:global:12345",
+    "mid:m1",
+    "task-not-a-uuid",
+  ]) {
+    const res = await post({ jsonrpc: "2.0", id: 2, method: "tasks/get", params: { taskId: bogus } });
+    assert.equal(res.body.error.code, -32001, bogus);
+
+    const resume = await post(send([{ kind: "text", text: "resume" }], { taskId: bogus }));
+    assert.equal(resume.body.error.code, -32001, bogus + " (resume)");
+  }
+});
+
+test("new tasks per IP are capped", async () => {
+  useIp("tasks");
+  for (let i = 0; i < 20; i += 1) {
+    const res = await post(ask({ category: undefined }));
+    assert.equal(res.status, 200);
+    assert.ok(!res.body.error, `task ${i + 1} is created`);
+  }
+  const blocked = await post(ask({ category: undefined }));
+  assert.equal(blocked.body.error.code, -32005);
+  assert.match(blocked.body.error.message, /Rate limited/);
+});
+
+test("an IP that floods the endpoint gets 429 with Retry-After", async () => {
+  useIp("flood");
+  const first = await post(ask({ category: undefined }));
+  assert.equal(first.status, 200);
+  const taskId = first.body.result.id;
+  const resume = (i) => send([{ kind: "text", text: "status check " + i }], { taskId });
+
+  for (let i = 1; i < 150; i += 1) {
+    const res = await post(resume(i));
+    assert.equal(res.status, 200, `request ${i + 1} should be accepted`);
+  }
+  const blocked = await post(resume(150));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, -32005);
+  assert.ok(Number(blocked.retryAfter) > 0, "Retry-After header is set");
+});
+
+test("the per-IP inquiry budget stops a sixth email and blocks booking", async () => {
+  useIp("greedy");
+  const before = formspreeCalls().length;
+  const quotes = [];
+  for (let i = 0; i < 5; i += 1) {
+    const quote = (await post(ask())) .body.result;
+    assert.equal(quote.status.state, "TASK_STATE_WORKING", `quote ${i + 1} is logged`);
+    quotes.push(quote);
+  }
+  assert.equal(formspreeCalls().length, before + 5, "five inquiries were sent");
+
+  const throttled = (await post(ask())).body.result;
+  assert.equal(throttled.status.state, "TASK_STATE_FAILED");
+  assert.match(taskText(throttled), /Too many quote requests/);
+  assert.equal(formspreeCalls().length, before + 5, "the sixth inquiry is not sent");
+
+  const booking = (await post(book(quotes[4].id))).body.result;
+  assert.equal(booking.status.state, "TASK_STATE_FAILED");
+  assert.match(taskText(booking), /booking was not sent/);
+  assert.equal(formspreeCalls().length, before + 5, "no booking email either");
 });

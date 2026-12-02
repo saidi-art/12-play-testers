@@ -16,8 +16,9 @@ and opens a review PR. Netlify attaches a deploy preview to every PR.
 
 ## Setup (one time, founder)
 
-1. Add secret `GEMINI_API_KEY` (Settings > Secrets and variables > Actions
-   > Secrets) using the Google AI Studio key.
+1. Add secret `XAI_API_KEY` (Settings > Secrets and variables > Actions
+   > Secrets) using the xAI API key from the xAI console. The workflow passes
+   it to the script as `XAI_API_KEY`; nothing reads a Gemini key.
 2. Create variable `AUTOMATION_ENABLED` and leave it set to anything other
    than `true` until launch. Flipping it to `true` is Yacine's switch.
 
@@ -28,12 +29,13 @@ and opens a review PR. Netlify attaches a deploy preview to every PR.
   created in the last 7 days; at 3 it skips. Manual re-runs cannot exceed
   the cap.
 - **Model spend ceiling: $10/month.** Enforced by charging a conservative
-  `RUN_COST_ESTIMATE_USD` (currently $0.05, deliberately generous; a flash
-  draft is far cheaper) against `SPEND_CAP_USD` ($10) using the month's
+  `RUN_COST_ESTIMATE_USD` (currently $0.05, deliberately generous; a draft
+  costs far less) against `SPEND_CAP_USD` ($10) using the month's
   workflow-run count. True the estimate up after the first real bill. The
   actual token usage of every draft is printed in its PR body.
-- **Model pin: `gemini-3.8-flash`.** Hard-coded; `MODEL_ID` may not differ
-  unless `MODEL_PIN_OVERRIDE=1` is set in the workflow after review.
+- **Model pin: `grok-4.20-non-reasoning`.** Hard-coded in
+  `scripts/generate_draft.py`; `XAI_MODEL` may not differ unless
+  `MODEL_PIN_OVERRIDE=1` is set in the workflow after review.
 
 ## Quality checks enforced by scripts/generate_draft.py
 
