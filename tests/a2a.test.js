@@ -72,6 +72,15 @@ function book(quoteTaskId, over = {}) {
   });
 }
 
+// A fake store page source: list({ paginate: true }) yields pages of { blobs }.
+const pagesOf = (pages, size = 1000) => {
+  const out = [];
+  for (const keys of pages)
+    for (let i = 0; i < keys.length; i += size)
+      out.push({ blobs: keys.slice(i, i + size).map((key) => ({ key, etag: "x" })) });
+  return { [Symbol.asyncIterator]: async function* () { for (const p of out) yield p; } };
+};
+
 const taskText = (task) => task.status.message.parts[0].text;
 const formspreeCalls = () => sent.filter((call) => call.url.includes("formspree"));
 
@@ -236,6 +245,69 @@ test("tasks/get only serves real task ids", async () => {
     const resume = await post(send([{ kind: "text", text: "resume" }], { taskId: bogus }));
     assert.equal(resume.body.error.code, -32001, bogus + " (resume)");
   }
+});
+
+test("a sweep deletes only rate-limit counters whose window ended", async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const tenMin = Math.floor(nowSec / 600);
+  const hour = Math.floor(nowSec / 3600);
+  const keys = [
+    `rl:request:203.0.113.9:${tenMin}`, // current window: the limit still needs it
+    `rl:request:203.0.113.9:${tenMin - 2}`, // ended window: delete
+    `rl:task:203.0.113.9:${hour}`, // current hour: keep
+    `rl:task:203.0.113.9:${hour - 2}`, // ended hour: delete
+    "task-9a1c2f3e-4b5d-4c6e-8f70-a1b2c3d4e5f6", // a task is not a counter
+    "mid:m1",
+    "rl:unknown:203.0.113.9:1",
+  ];
+  const deleted = [];
+  const fake = {
+    list: ({ prefix }) => pagesOf([keys.filter((k) => k.startsWith(prefix))]),
+    delete: async (key) => { deleted.push(key); },
+  };
+
+  const count = await fn._sweepRates(fake);
+
+  assert.equal(count, 2);
+  assert.deepEqual(deleted.sort(), [
+    `rl:request:203.0.113.9:${tenMin - 2}`,
+    `rl:task:203.0.113.9:${hour - 2}`,
+  ].sort());
+});
+
+test("a sweep deletes at most 500 counters at once", async () => {
+  const idx = Math.floor(Date.now() / 1000) - 2 * 3600;
+  const keys = Array.from({ length: 700 }, (_, i) => `rl:task:198.51.100.${i}:${Math.floor(idx / 3600)}`);
+  let deletes = 0;
+  const fake = {
+    list: () => pagesOf([keys]),
+    delete: async () => { deletes += 1; },
+  };
+
+  const count = await fn._sweepRates(fake);
+
+  assert.equal(count, 500);
+  assert.equal(deletes, 500);
+});
+
+test("a sweep never pages through a huge backlog in one request", async () => {
+  const idx = Math.floor(Date.now() / 1000 / 600);
+  // 20 pages of counters from the current window: all live, none deleted, but the sweep
+  // must stop reading after a bounded number of pages.
+  const pages = Array.from({ length: 20 }, () =>
+    ({ blobs: [{ key: `rl:request:203.0.113.9:${idx}`, etag: "x" }] }));
+  let read = 0;
+  const fake = {
+    list: () => ({ [Symbol.asyncIterator]: async function* () {
+      for (const page of pages) { read += 1; yield page; }
+    } }),
+    delete: async () => { throw new Error("nothing should be deleted"); },
+  };
+
+  const count = await fn._sweepRates(fake);
+
+  assert.equal(count, 0);
+  assert.equal(read, 5, "only five list pages are pulled");
 });
 
 test("new tasks per IP are capped", async () => {

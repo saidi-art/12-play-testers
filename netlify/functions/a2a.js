@@ -50,6 +50,54 @@ const RATE = {
 const _rateMem = new Map();
 const windowLeft = (sec) => sec - (Math.floor(Date.now() / 1000) % sec);
 
+// Blobs keys have no TTL, so a fixed-window counter would stay in the store forever (one
+// key per client per window). A counter whose window has ended can never be read again,
+// so a sweep deletes it: the store stays bounded and no limit changes. Sweeps run at most
+// once per 15 minutes per instance, read at most 5 list pages and delete at most 500 keys
+// each, and only ever touch the rl:<budget>:<client>:<window> keys this worker writes.
+const RATE_SWEEP_MS = 15 * 60 * 1000;
+const RATE_SWEEP_PAGES = 5;
+const RATE_SWEEP_MAX = 500;
+let _lastRateSweep = 0;
+
+// Window length for a counter, from its budget name (the key does not say which budget
+// wrote it). A name this worker never writes is not swept.
+function counterWindow(name) {
+  if (name.startsWith("request:")) return RATE.requests.window;
+  if (name.startsWith("task:")) return RATE.tasks.window;
+  if (name.startsWith("inquiry:")) return Math.max(RATE.inquiries.window, RATE.globalInquiries.window);
+  return 0;
+}
+
+function counterExpired(key, nowSec) {
+  const cut = key.lastIndexOf(":");
+  if (cut <= 3) return false;
+  const windowSec = counterWindow(key.slice(3, cut));
+  const idx = Number(key.slice(cut + 1));
+  return windowSec > 0 && Number.isInteger(idx) && (idx + 1) * windowSec <= nowSec;
+}
+
+// Exported for the offline tests: @netlify/blobs is not installed there.
+async function sweepRates(s) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  let deleted = 0;
+  let page = 0;
+  // Pages are pulled one at a time and the sweep stops after RATE_SWEEP_PAGES, so one
+  // request cannot walk a huge backlog. Each sweep restarts at the first page, and the
+  // keys it deletes leave the store, so later sweeps reach further back.
+  for await (const result of s.list({ prefix: "rl:", paginate: true })) {
+    page += 1;
+    for (const b of result.blobs) {
+      if (deleted >= RATE_SWEEP_MAX) break;
+      if (!counterExpired(String(b.key || ""), nowSec)) continue;
+      deleted += 1;
+      try { await s.delete(b.key); } catch (e) { /* retried on the next sweep */ }
+    }
+    if (deleted >= RATE_SWEEP_MAX || page >= RATE_SWEEP_PAGES) break;
+  }
+  return deleted;
+}
+
 // Approximate fixed-window counter: Blobs when available (shared across instances),
 // per-instance memory otherwise. Read-modify-write is not atomic, which is fine for a
 // soft abuse limit; it is not used for anything a client could gain from racing.
@@ -58,6 +106,10 @@ async function takeBudget(name, limit, windowSec) {
   const s = store();
   if (s) {
     try {
+      if (Date.now() - _lastRateSweep >= RATE_SWEEP_MS) {
+        _lastRateSweep = Date.now();
+        try { await sweepRates(s); } catch (e) { /* best effort: limits still apply */ }
+      }
       const cur = (await s.get(key, { type: "json" })) || { count: 0 };
       if (cur.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
       await s.setJSON(key, { count: cur.count + 1 });
@@ -526,3 +578,5 @@ exports.default = async (req) => {
   catch (e) { r = { statusCode: 500, headers: CORS, body: JSON.stringify({ error: "internal_error" }) }; }
   return new Response(r.body, { status: r.statusCode, headers: r.headers });
 };
+
+exports._sweepRates = sweepRates; // offline tests only
