@@ -58,6 +58,7 @@ const windowLeft = (sec) => sec - (Math.floor(Date.now() / 1000) % sec);
 const RATE_SWEEP_MS = 15 * 60 * 1000;
 const RATE_SWEEP_PAGES = 5;
 const RATE_SWEEP_MAX = 500;
+const RATE_SWEEP_CONCURRENCY = 20; // deletes in flight at once
 let _lastRateSweep = 0;
 
 // Window length for a counter, from its budget name (the key does not say which budget
@@ -80,7 +81,7 @@ function counterExpired(key, nowSec) {
 // Exported for the offline tests: @netlify/blobs is not installed there.
 async function sweepRates(s) {
   const nowSec = Math.floor(Date.now() / 1000);
-  let deleted = 0;
+  const stale = [];
   let page = 0;
   // Pages are pulled one at a time and the sweep stops after RATE_SWEEP_PAGES, so one
   // request cannot walk a huge backlog. Each sweep restarts at the first page, and the
@@ -88,14 +89,31 @@ async function sweepRates(s) {
   for await (const result of s.list({ prefix: "rl:", paginate: true })) {
     page += 1;
     for (const b of result.blobs) {
-      if (deleted >= RATE_SWEEP_MAX) break;
+      if (stale.length >= RATE_SWEEP_MAX) break;
       if (!counterExpired(String(b.key || ""), nowSec)) continue;
-      deleted += 1;
-      try { await s.delete(b.key); } catch (e) { /* retried on the next sweep */ }
+      stale.push(b.key);
     }
-    if (deleted >= RATE_SWEEP_MAX || page >= RATE_SWEEP_PAGES) break;
+    if (stale.length >= RATE_SWEEP_MAX || page >= RATE_SWEEP_PAGES) break;
   }
-  return deleted;
+  // Deletes go out in small concurrent batches: a full sweep is a handful of round trips
+  // instead of 500 serial ones. The sweep normally runs after the response, so neither
+  // the listing nor the deletes are on the request path.
+  for (let i = 0; i < stale.length; i += RATE_SWEEP_CONCURRENCY) {
+    await Promise.all(stale.slice(i, i + RATE_SWEEP_CONCURRENCY).map(async (key) => {
+      try { await s.delete(key); } catch (e) { /* retried on the next sweep */ }
+    }));
+  }
+  return stale.length;
+}
+
+// The v2 runtime keeps the instance alive for context.waitUntil, so the sweep can run
+// after the response instead of inside a request (billing/logs follow it until it
+// settles, so it stays bounded by RATE_SWEEP_PAGES/MAX).
+let _waitUntil = null;
+function background(p) {
+  p.catch(() => {});
+  try { if (_waitUntil) _waitUntil(p); } catch (e) { /* no context: finish inline */ }
+  return p;
 }
 
 // Approximate fixed-window counter: Blobs when available (shared across instances),
@@ -108,7 +126,7 @@ async function takeBudget(name, limit, windowSec) {
     try {
       if (Date.now() - _lastRateSweep >= RATE_SWEEP_MS) {
         _lastRateSweep = Date.now();
-        try { await sweepRates(s); } catch (e) { /* best effort: limits still apply */ }
+        background(sweepRates(s)); // off the request path; limits apply regardless
       }
       const cur = (await s.get(key, { type: "json" })) || { count: 0 };
       if (cur.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
@@ -562,8 +580,11 @@ const handlerV1 = async (event) => {
   return reply(200, res, A2A_CT);
 };
 
-// Netlify Functions v2 adapter: the v2 runtime provides the Netlify Blobs context.
-exports.default = async (req) => {
+// Netlify Functions v2 adapter: the v2 runtime provides the Netlify Blobs context and
+// the waitUntil hook the rate-limit sweep runs on, after the response.
+exports.default = async (req, context) => {
+  if (context && typeof context.waitUntil === "function")
+    _waitUntil = (p) => context.waitUntil(p);
   const headers = {};
   req.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
   const url = new URL(req.url);

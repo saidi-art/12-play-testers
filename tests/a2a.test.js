@@ -290,6 +290,28 @@ test("a sweep deletes at most 500 counters at once", async () => {
   assert.equal(deletes, 500);
 });
 
+test("a sweep deletes counters in concurrent batches", async () => {
+  const idx = Math.floor(Date.now() / 1000 / 600) - 2;
+  const keys = Array.from({ length: 500 }, (_, i) => `rl:request:198.51.100.${i}:${idx}`);
+  let inFlight = 0;
+  let max = 0;
+  const fake = {
+    list: () => pagesOf([keys]),
+    delete: async () => {
+      inFlight += 1;
+      max = Math.max(max, inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+    },
+  };
+
+  const count = await fn._sweepRates(fake);
+
+  assert.equal(count, 500);
+  assert.ok(max > 1, "deletes are not one round trip each");
+  assert.ok(max <= 20, "at most 20 deletes are in flight");
+});
+
 test("a sweep never pages through a huge backlog in one request", async () => {
   const idx = Math.floor(Date.now() / 1000 / 600);
   // 20 pages of counters from the current window: all live, none deleted, but the sweep
