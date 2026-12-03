@@ -1,8 +1,14 @@
 [build]
   # Stage only public site assets into dist/ (see scripts/build_site.sh). Publishing the
   # repo root used to expose scripts/queue.json, netlify/functions/a2a.js and package.json.
-  command = "bash scripts/build_site.sh"
+  command = "npm ci --no-audit --no-fund && bash scripts/build_site.sh"
   publish = "dist"
+
+[build.environment]
+  # Netlify's automatic install runs `npm install`, which rewrites a stale lock.
+  # --dry-run neutralizes that step (it applies only there); the build command
+  # then installs strictly from package-lock.json with npm ci.
+  NPM_FLAGS = "--dry-run"
 
 # Legacy agent availability path: 301 to the canonical file (brief item 3)
 [[redirects]]
