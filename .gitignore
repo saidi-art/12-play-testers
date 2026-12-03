@@ -4,3 +4,6 @@ __pycache__/
 
 # Netlify publish directory, built by scripts/build_site.sh
 dist/
+
+# Dependencies installed for local tests
+node_modules/
