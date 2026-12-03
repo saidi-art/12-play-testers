@@ -1,0 +1,43 @@
+name: Hosted Blobs budget test
+
+# takeBudget's production path is the hosted Netlify Blobs store, which no local
+# test reaches: the suites use the SDK's BlobsServer. This workflow is manual only
+# (Actions > Hosted Blobs budget test > Run workflow) and runs the gated hosted
+# test with the repository secrets, so the real data plane is exercised on demand.
+# Set repository secrets NETLIFY_SITE_ID and NETLIFY_BLOBS_TOKEN first.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Without the secrets the test would be skipped and still exit 0, so fail here.
+      - name: Require repository secrets
+        env:
+          SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          TOKEN: ${{ secrets.NETLIFY_BLOBS_TOKEN }}
+        run: |
+          if [ -z "$SITE_ID" ] || [ -z "$TOKEN" ]; then
+            echo "::error::Set repository secrets NETLIFY_SITE_ID and NETLIFY_BLOBS_TOKEN; the hosted test would otherwise be skipped."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # The repo has no lockfile, so npm ci is not available here.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run the hosted budget test
+        env:
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          NETLIFY_BLOBS_TOKEN: ${{ secrets.NETLIFY_BLOBS_TOKEN }}
+        run: node --test tests/blobs-budget-hosted.test.js
