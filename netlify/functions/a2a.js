@@ -7,6 +7,8 @@
 // pending authorisation until Yacine Zairi authorises it and the client confirms the
 // quote. Payment is never taken through this endpoint; no AP2/x402/ACP/UCP.
 
+const { createHmac } = require("node:crypto");
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS, POST",
@@ -215,10 +217,28 @@ async function takeBudget(name, limit, windowSec) {
   return { ok: true, retryAfter: 0 };
 }
 
+// ---- client identity -------------------------------------------------------
+// Rate-limit keys and logs only need a stable per-client id, not the address
+// itself: the IP is hashed (HMAC-SHA256) so the Blobs store and the logs never
+// hold a raw visitor address. Set A2A_IP_SALT so a known address cannot be
+// confirmed by recomputing the hash; without it a fixed fallback salt keeps the
+// hash stable across instances, which the per-IP budgets depend on.
+const IP_HASH_CHARS = 32; // 128 bits of HMAC-SHA256, enough for a rate-limit key
+const IP_SALT_FALLBACK = "a2a-ip-v1";
+let _ipSalt;
+function ipSalt() {
+  if (_ipSalt === undefined)
+    _ipSalt = String(process.env.A2A_IP_SALT || "").trim() || IP_SALT_FALLBACK;
+  return _ipSalt;
+}
+function hashIp(raw) {
+  return createHmac("sha256", ipSalt()).update(String(raw)).digest("hex").slice(0, IP_HASH_CHARS);
+}
 function clientIp(event) {
   const h = (event && event.headers) || {};
-  return String(h["x-nf-client-connection-ip"] || h["x-forwarded-for"] || "")
-    .split(",")[0].trim() || "unknown";
+  const raw = String(h["x-nf-client-connection-ip"] || h["x-forwarded-for"] || "")
+    .split(",")[0].trim();
+  return hashIp(raw || "unknown");
 }
 
 // A denial is logged with the budget and client that caused it, so a real client being
@@ -745,3 +765,4 @@ exports._sweepMids = sweepMids;
 exports._sweepAll = sweepAll;
 exports._takeBudget = takeBudget;
 exports._setFormspreeTimeout = (ms) => { _formspreeTimeoutMs = ms; }; // offline tests only
+exports._hashIp = hashIp; // offline tests only

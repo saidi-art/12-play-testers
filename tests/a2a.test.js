@@ -217,6 +217,20 @@ test("a failed quote delivery is reported honestly and stays retryable", async (
   }
 });
 
+test("the client address is hashed in task records", async () => {
+  currentIp = "203.0.113.77"; // a raw address, as the proxy header provides it
+  const quote = (await post(ask())).body.result;
+  const expected = fn._hashIp("203.0.113.77");
+
+  assert.match(quote.clientIp, /^[0-9a-f]{32}$/, "the task stores a hash, not the address");
+  assert.equal(quote.clientIp, expected);
+  assert.notEqual(quote.clientIp, "203.0.113.77");
+
+  const fetched = (await post({ jsonrpc: "2.0", id: 99, method: "tasks/get", params: { taskId: quote.id } })).body.result;
+  assert.equal(fetched.clientIp, expected, "resuming by taskId returns the hashed record");
+  assert.ok(!JSON.stringify(fetched).includes("203.0.113.77"), "no raw address in the stored task");
+});
+
 test("a hung inquiry fetch is cut off by the timeout", async () => {
   useIp("timeout");
   const before = formspreeCalls().length;
@@ -480,15 +494,18 @@ test("rate-limit denials are logged with the budget and client", async () => {
 
   const flood = records.filter((r) => r.budget === "request");
   assert.equal(flood.length, 1, "the request denial is logged once");
-  assert.equal(flood[0].ip, "ip-logged-flood");
+  assert.equal(flood[0].ip, fn._hashIp("ip-logged-flood"), "the log holds the hashed client");
   assert.equal(flood[0].limit, 150);
   assert.ok(flood[0].retry_after_seconds > 0);
 
   const inquiry = records.filter((r) => r.budget === "inquiry");
   assert.equal(inquiry.length, 1, "the inquiry denial is logged once");
-  assert.equal(inquiry[0].ip, "ip-logged-greedy");
+  assert.equal(inquiry[0].ip, fn._hashIp("ip-logged-greedy"), "the log holds the hashed client");
   assert.match(inquiry[0].task_id, /^task-/);
   assert.match(inquiry[0].inquiry, /Quote request/);
+
+  assert.ok(!lines.some((l) => l.includes("ip-logged-flood") || l.includes("ip-logged-greedy")),
+    "no raw client address reaches the logs");
 });
 
 test("the per-IP inquiry budget stops a sixth email and blocks booking", async () => {
