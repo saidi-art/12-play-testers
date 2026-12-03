@@ -92,14 +92,40 @@ test("a real sweep logs how many counters it deletes", async () => {
   let result;
   try { result = await fn._sweepAll(s); } finally { console.log = original; }
 
-  assert.deepEqual(result, { rateCounters: 1, mids: 1 });
+  assert.deepEqual(result, { rateCounters: 1, mids: 1, legacyIps: 0 });
   const line = logs.find((l) => l.startsWith("a2a sweep "));
   assert.ok(line, "the sweep is logged");
   const logged = JSON.parse(line.slice("a2a sweep ".length));
   assert.equal(logged.rate_counters, 1);
   assert.equal(logged.message_index_records, 1);
+  assert.equal(logged.legacy_ip_records, 0);
   assert.ok(Number.isFinite(logged.duration_ms));
 
   // Nothing expired is left, so a second sweep deletes nothing.
-  assert.deepEqual(await fn._sweepAll(s), { rateCounters: 0, mids: 0 });
+  assert.deepEqual(await fn._sweepAll(s), { rateCounters: 0, mids: 0, legacyIps: 0 });
+});
+
+test("a real scrub rewrites legacy client addresses", async () => {
+  const s = newStore("legacy-ip");
+  const mk = (n) => `task-${String(n).padStart(8, "0")}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const rawKey = mk(1);
+  const hashedKey = mk(2);
+  const raw = "203.0.113.9";
+  const hashed = fn._hashIp("198.51.100.7");
+  await s.setJSON(rawKey, { id: rawKey, clientIp: raw });
+  await s.setJSON(hashedKey, { id: hashedKey, clientIp: hashed });
+  await s.setJSON("mid:legacy", { taskId: "task-d" }); // not a task record
+
+  const result = await fn._scrubLegacyIps(s);
+
+  assert.equal(result.scrubbed, 1);
+  assert.equal(result.complete, true);
+  const scrubbed = await s.get(rawKey, { type: "json" });
+  assert.equal(scrubbed.clientIp, fn._hashIp(raw), "the raw address is rewritten to its hash");
+  assert.equal(scrubbed.id, rawKey, "the rest of the record is kept");
+  assert.equal((await s.get(hashedKey, { type: "json" })).clientIp, hashed, "a hashed record is left alone");
+  assert.equal((await s.get("meta:ip-scrub-v1", { type: "json" })).done, true, "the finished pass is marked");
+
+  const again = await fn._scrubLegacyIps(s);
+  assert.equal(again.scanned, 0, "the marker stops the scan");
 });

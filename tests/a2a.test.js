@@ -384,10 +384,12 @@ test("a sweep logs how many counters it deletes", async () => {
   const oldWindow = Math.floor(Date.now() / 1000 / 600) - 2;
   const fake = {
     list: ({ prefix }) => pagesOf([
-      prefix === "rl:" ? [`rl:request:198.51.100.1:${oldWindow}`] : ["mid:old"],
+      prefix === "rl:" ? [`rl:request:198.51.100.1:${oldWindow}`]
+        : prefix === "task-" ? [] : ["mid:old"],
     ]),
     get: async () => null,
     delete: async () => {},
+    setJSON: async () => {},
   };
   const logs = [];
   const orig = console.log;
@@ -395,13 +397,61 @@ test("a sweep logs how many counters it deletes", async () => {
   let result;
   try { result = await fn._sweepAll(fake); } finally { console.log = orig; }
 
-  assert.deepEqual(result, { rateCounters: 1, mids: 1 });
+  assert.deepEqual(result, { rateCounters: 1, mids: 1, legacyIps: 0 });
   const line = logs.find((l) => l.startsWith("a2a sweep "));
   assert.ok(line, "the sweep is logged");
   const logged = JSON.parse(line.slice("a2a sweep ".length));
   assert.equal(logged.rate_counters, 1);
   assert.equal(logged.message_index_records, 1);
+  assert.equal(logged.legacy_ip_records, 0);
   assert.ok(Number.isFinite(logged.duration_ms));
+});
+
+test("a legacy-address scrub rewrites raw client addresses once", async () => {
+  const raw = "203.0.113.9";
+  const hashed = fn._hashIp("198.51.100.7");
+  const rawId = "task-11111111-1111-4111-8111-111111111111";
+  const hashedId = "task-22222222-2222-4222-8222-222222222222";
+  const tasks = new Map([
+    [rawId, { id: rawId, clientIp: raw }],
+    [hashedId, { id: hashedId, clientIp: hashed }],
+  ]);
+  const writes = [];
+  const fake = {
+    list: () => pagesOf([[...tasks.keys()]]),
+    get: async (key) => tasks.get(key) || null,
+    setJSON: async (key, value) => { writes.push(key); tasks.set(key, value); },
+  };
+
+  const first = await fn._scrubLegacyIps(fake);
+  assert.deepEqual(first, { scanned: 2, scrubbed: 1, complete: true });
+  assert.equal(tasks.get(rawId).clientIp, fn._hashIp(raw), "the raw address is rewritten to its hash");
+  assert.equal(tasks.get(hashedId).clientIp, hashed, "an already-hashed record is left alone");
+  assert.ok(writes.includes("meta:ip-scrub-v1"), "a finished pass is marked done");
+
+  const second = await fn._scrubLegacyIps(fake);
+  assert.deepEqual(second, { scanned: 0, scrubbed: 0, complete: true }, "the marker stops later scans");
+});
+
+test("a legacy-address scrub finishes a large store over later passes", async () => {
+  const pages = Array.from({ length: 7 }, (_, p) => [
+    `task-${String(p).padStart(8, "0")}-0000-4000-8000-000000000000`,
+  ]);
+  let listCalls = 0;
+  let marker = false;
+  const fake = {
+    list: () => ({ [Symbol.asyncIterator]: async function* () {
+      for (const page of pages) { listCalls += 1; yield { blobs: page.map((key) => ({ key, etag: "x" })) }; }
+    } }),
+    get: async (key) => (key.startsWith("meta:") ? (marker ? { done: true } : null) : { clientIp: "203.0.113.9" }),
+    setJSON: async (key) => { if (key.startsWith("meta:")) marker = true; },
+  };
+
+  const first = await fn._scrubLegacyIps(fake);
+  assert.equal(first.scanned, 5, "only five pages are read in one pass");
+  assert.equal(first.complete, false, "a page-limited pass is not marked done");
+  assert.equal(listCalls, 5, "the listing stops at the page budget");
+  assert.equal(marker, false, "later sweeps finish the store");
 });
 
 test("a sweep deletes counters in concurrent batches", async () => {

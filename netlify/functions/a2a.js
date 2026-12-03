@@ -153,19 +153,77 @@ async function sweepMids(s) {
   return stale;
 }
 
-// One schedule for both sweeps: rate-limit counters first, then message-index records.
-// The counts are logged so the function log shows whether pruning is still working.
+// ---- legacy address scrub --------------------------------------------------
+// Earlier deploys stored the raw client address in task records. Each pass rewrites
+// a bounded set of them to the hashed client id, and a marker stops the scan once a
+// pass reached the end of the store with nothing left to rewrite.
+const IP_SCRUB_PAGES = 5;
+const IP_SCRUB_CONCURRENCY = 20;
+const IP_SCRUB_MARKER = "meta:ip-scrub-v1";
+const HASHED_CLIENT = /^[0-9a-f]{32}$/;
+
+async function scrubLegacyIps(s) {
+  try {
+    const marker = await s.get(IP_SCRUB_MARKER, { type: "json" });
+    if (marker && marker.done) return { scanned: 0, scrubbed: 0, complete: true };
+  } catch (e) { /* an unreadable marker just means the scan runs again */ }
+
+  let page = 0;
+  let scanned = 0;
+  let scrubbed = 0;
+  let failed = 0;
+  let stopped = false;
+  for await (const result of s.list({ prefix: "task-", paginate: true })) {
+    page += 1;
+    const keys = [];
+    for (const b of result.blobs) {
+      const key = String(b.key || "");
+      if (TASK_ID.test(key)) keys.push(key);
+    }
+    scanned += keys.length;
+    // Reads and rewrites go out in small concurrent batches, never serially.
+    for (let i = 0; i < keys.length; i += IP_SCRUB_CONCURRENCY) {
+      await Promise.all(keys.slice(i, i + IP_SCRUB_CONCURRENCY).map(async (key) => {
+        let task;
+        try { task = await s.get(key, { type: "json" }); }
+        catch (e) { failed += 1; logBlobsError("legacy task read", { task_id: key }, e); return; }
+        if (!task || typeof task !== "object") return;
+        if (typeof task.clientIp !== "string" || HASHED_CLIENT.test(task.clientIp)) return;
+        task.clientIp = hashIp(task.clientIp);
+        try { await s.setJSON(key, task); scrubbed += 1; }
+        catch (e) { failed += 1; logBlobsError("legacy task rewrite", { task_id: key }, e); }
+      }));
+    }
+    // A store larger than the page budget is finished by later sweeps, not one call.
+    if (page >= IP_SCRUB_PAGES) { stopped = true; break; }
+  }
+  // The marker is only set after a pass that reached the end of the store and lost
+  // nothing to a read or write error; otherwise the next sweep runs again.
+  const complete = !stopped && failed === 0;
+  if (complete) {
+    try { await s.setJSON(IP_SCRUB_MARKER, { done: true, at: Date.now() }); }
+    catch (e) { logBlobsError("legacy scrub marker write", {}, e); }
+  }
+  return { scanned, scrubbed, complete };
+}
+
+// One schedule for all the background work: rate-limit counters, message-index
+// records, then the legacy address scrub. The counts are logged so the function log
+// shows whether pruning and the scrub are still working.
 async function sweepAll(s) {
   const started = Date.now();
   let rateCounters = 0;
   let mids = 0;
+  let legacyIps = 0;
   try { rateCounters = await sweepRates(s); } catch (e) { /* best effort: limits still apply */ }
   try { mids = await sweepMids(s); } catch (e) { /* best effort: dedupe still works */ }
+  try { legacyIps = (await scrubLegacyIps(s)).scrubbed; } catch (e) { /* best effort: retried next sweep */ }
   console.log("a2a sweep " + JSON.stringify({
     rate_counters: rateCounters, message_index_records: mids,
+    legacy_ip_records: legacyIps,
     duration_ms: Date.now() - started,
   }));
-  return { rateCounters, mids };
+  return { rateCounters, mids, legacyIps };
 }
 
 // The v2 runtime keeps the instance alive for context.waitUntil, so the sweep can run
@@ -226,9 +284,19 @@ async function takeBudget(name, limit, windowSec) {
 const IP_HASH_CHARS = 32; // 128 bits of HMAC-SHA256, enough for a rate-limit key
 const IP_SALT_FALLBACK = "a2a-ip-v1";
 let _ipSalt;
+let _ipSaltWarned = false;
 function ipSalt() {
-  if (_ipSalt === undefined)
-    _ipSalt = String(process.env.A2A_IP_SALT || "").trim() || IP_SALT_FALLBACK;
+  if (_ipSalt !== undefined) return _ipSalt;
+  const fromEnv = String(process.env.A2A_IP_SALT || "").trim();
+  // The fallback salt is published with the code, so a known address can be
+  // confirmed against a hash by recomputing it. Warn once per instance instead of
+  // failing closed: the budgets and task resume must keep working without the secret.
+  if (!fromEnv && !_ipSaltWarned) {
+    _ipSaltWarned = true;
+    console.warn("a2a A2A_IP_SALT is not set: client ids use the public fallback salt " +
+      "and can be recomputed from a known address. Set A2A_IP_SALT in the site environment.");
+  }
+  _ipSalt = fromEnv || IP_SALT_FALLBACK;
   return _ipSalt;
 }
 function hashIp(raw) {
@@ -763,6 +831,7 @@ exports.default = async (req, context) => {
 exports._sweepRates = sweepRates; // offline tests only
 exports._sweepMids = sweepMids;
 exports._sweepAll = sweepAll;
+exports._scrubLegacyIps = scrubLegacyIps; // offline tests only
 exports._takeBudget = takeBudget;
 exports._setFormspreeTimeout = (ms) => { _formspreeTimeoutMs = ms; }; // offline tests only
 exports._hashIp = hashIp; // offline tests only
