@@ -66,6 +66,7 @@ const MID_SWEEP_PAGES = 5;
 const MID_SWEEP_MAX = 200; // records looked at (one read each) per sweep
 const MID_SWEEP_CONCURRENCY = 20;
 let _lastRateSweep = 0;
+let _budgetErrLogged = false;
 
 // Window length for a counter, from its budget name (the key does not say which budget
 // wrote it). A name this worker never writes is not swept.
@@ -191,7 +192,14 @@ async function takeBudget(name, limit, windowSec) {
       if (cur.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
       await s.setJSON(key, { count: cur.count + 1 });
       return { ok: true, retryAfter: 0 };
-    } catch (e) { /* fall back to memory */ }
+    } catch (e) {
+      // The shared counter is unavailable, so this instance counts alone (the limit is
+      // still enforced, just not shared). Logged once so the fallback stays visible.
+      if (!_budgetErrLogged) {
+        _budgetErrLogged = true;
+        logBlobsError("rate-limit counter", { budget: name }, e);
+      }
+    }
   }
   const nowMs = Date.now();
   const mem = _rateMem.get(key);
@@ -222,6 +230,14 @@ function logRateLimit(budget, ip, limit, windowSec, retryAfter, extra) {
 }
 
 // ---- persistence ----------------------------------------------------------
+// A store failure used to be swallowed, so a task that never reached the store looked
+// saved and could not be resumed from another instance. The log names the operation.
+function logBlobsError(what, fields, e) {
+  console.error("a2a blobs " + what + " failed " + JSON.stringify({
+    ...fields, error: String((e && e.message) || e).slice(0, 200),
+  }));
+}
+
 let _store; // undefined = not tried, false = unavailable, object = store
 const _mem = new Map();
 function store() {
@@ -229,7 +245,13 @@ function store() {
   try {
     const { getStore } = require("@netlify/blobs");
     _store = getStore({ name: "a2a_tasks", consistency: "strong" });
-  } catch (e) { _store = false; _storeErr = String(e && e.message || e).slice(0, 200); }
+  } catch (e) {
+    _store = false;
+    _storeErr = String((e && e.message) || e).slice(0, 200);
+    // Without the store, tasks live only in this instance's memory, so the fallback
+    // is logged instead of failing silently.
+    console.warn("a2a blobs unavailable, tasks stay in per-instance memory: " + _storeErr);
+  }
   return _store;
 }
 let _storeErr;
@@ -238,23 +260,36 @@ async function putTask(t) {
   if (Array.isArray(t.history) && t.history.length > MAX_HISTORY) t.history = t.history.slice(-MAX_HISTORY);
   _mem.set(t.id, t);
   const s = store();
-  if (s) { try {
-    await s.setJSON(t.id, t);
-    await s.setJSON("mid:" + (t.lastMessageId || "none"), { taskId: t.id, at: Date.now() });
-  } catch (e) {} }
+  if (s) {
+    try { await s.setJSON(t.id, t); }
+    catch (e) { logBlobsError("task write", { task_id: t.id }, e); }
+    try {
+      await s.setJSON("mid:" + (t.lastMessageId || "none"), { taskId: t.id, at: Date.now() });
+    } catch (e) {
+      logBlobsError("message index write", { task_id: t.id, message_id: t.lastMessageId || null }, e);
+    }
+  }
   return t;
 }
 async function loadTask(id) {
   if (typeof id !== "string" || !TASK_ID.test(id)) return null;
   const s = store();
-  if (s) { try { const t = await s.get(id, { type: "json" }); if (t) { _mem.set(id, t); return t; } } catch (e) {} }
+  if (s) {
+    try {
+      const t = await s.get(id, { type: "json" });
+      if (t) { _mem.set(id, t); return t; }
+    } catch (e) { logBlobsError("task read", { task_id: id }, e); }
+  }
   return _mem.get(id) || null;
 }
 async function findByMessageId(mid) {
   if (!mid) return null;
   const s = store();
   let hit = null;
-  if (s) { try { hit = await s.get("mid:" + mid, { type: "json" }); } catch (e) {} }
+  if (s) {
+    try { hit = await s.get("mid:" + mid, { type: "json" }); }
+    catch (e) { logBlobsError("message index read", { message_id: mid }, e); }
+  }
   if (hit && hit.taskId) return loadTask(hit.taskId);
   return null;
 }

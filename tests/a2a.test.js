@@ -476,3 +476,66 @@ test("the per-IP inquiry budget stops a sixth email and blocks booking", async (
   assert.match(taskText(booking), /booking was not sent/);
   assert.equal(formspreeCalls().length, before + 5, "no booking email either");
 });
+
+// ---- caps on a single POST -------------------------------------------------
+// A JSON-RPC batch used to be expanded without a limit, and the v2 adapter used to
+// read the whole body before the size check ran, so one POST could buffer any amount.
+const A2A_URL = "https://play.kubeai.info/a2a";
+const JSON_HEADERS = { "content-type": "application/json", "a2a-version": "1.0" };
+
+test("a JSON-RPC batch is capped instead of expanded", async () => {
+  useIp("batch");
+  const call = (i) => ({ jsonrpc: "2.0", id: i, method: "tasks/get", params: { taskId: "task-00000000-0000-4000-8000-000000000000" } });
+
+  const oversized = await post(Array.from({ length: 11 }, (_, i) => call(i + 1)));
+  assert.equal(oversized.status, 200);
+  assert.ok(!Array.isArray(oversized.body), "one bounded error, not a list of answers");
+  assert.equal(oversized.body.error.code, -32600);
+  assert.match(oversized.body.error.message, /Batch too large/);
+  assert.equal(oversized.body.error.data.limit, 10);
+
+  const atCap = await post(Array.from({ length: 10 }, (_, i) => call(i + 1)));
+  assert.ok(Array.isArray(atCap.body), "a batch at the cap is still answered in full");
+  assert.equal(atCap.body.length, 10);
+  for (const entry of atCap.body) assert.equal(entry.error.code, -32001, "each call ran");
+});
+
+test("a payload over the cap is refused before it is buffered", async () => {
+  useIp("stream");
+  const declared = await fn.default(new Request(A2A_URL, {
+    method: "POST",
+    headers: { ...JSON_HEADERS, "content-length": String(64 * 1024) },
+    body: "{}",
+  }));
+  assert.equal(declared.status, 413);
+  assert.equal((await declared.json()).error.data.limit_bytes, 32 * 1024);
+
+  // A streamed body has no declared length, so reading itself must stop at the cap.
+  let pulled = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      pulled += 1;
+      if (pulled > 128) { controller.close(); return; }
+      controller.enqueue(new TextEncoder().encode("x".repeat(1024)));
+    },
+  });
+  const streamed = await fn.default(new Request(A2A_URL, {
+    method: "POST", headers: JSON_HEADERS, body, duplex: "half",
+  }));
+  assert.equal(streamed.status, 413);
+  assert.equal((await streamed.json()).error.code, -32600);
+  assert.ok(pulled < 128, "the stream is cancelled at the cap, after " + pulled + " chunks");
+});
+
+test("a payload exactly at the cap still reaches the handler", async () => {
+  useIp("atcap");
+  const base = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tasks/get", params: { taskId: "nope" } });
+  const atCap = base + " ".repeat(32 * 1024 - Buffer.byteLength(base));
+  assert.equal(Buffer.byteLength(atCap), 32 * 1024);
+
+  const res = await fn.default(new Request(A2A_URL, {
+    method: "POST", headers: JSON_HEADERS, body: atCap,
+  }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).error.code, -32001, "the padded request is parsed and served");
+});
