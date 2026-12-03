@@ -664,3 +664,4 @@ exports.default = async (req, context) => {
 exports._sweepRates = sweepRates; // offline tests only
 exports._sweepMids = sweepMids;
 exports._sweepAll = sweepAll;
+exports._takeBudget = takeBudget;
