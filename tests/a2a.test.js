@@ -412,46 +412,101 @@ test("a legacy-address scrub rewrites raw client addresses once", async () => {
   const hashed = fn._hashIp("198.51.100.7");
   const rawId = "task-11111111-1111-4111-8111-111111111111";
   const hashedId = "task-22222222-2222-4222-8222-222222222222";
-  const tasks = new Map([
+  const records = new Map([
     [rawId, { id: rawId, clientIp: raw }],
     [hashedId, { id: hashedId, clientIp: hashed }],
   ]);
+  const etags = new Map([[rawId, "etag-1"], [hashedId, "etag-2"]]);
   const writes = [];
+  let version = 2;
   const fake = {
-    list: () => pagesOf([[...tasks.keys()]]),
-    get: async (key) => tasks.get(key) || null,
-    setJSON: async (key, value) => { writes.push(key); tasks.set(key, value); },
+    list: ({ prefix }) => pagesOf([[...records.keys()].filter((key) => key.startsWith(prefix))]),
+    get: async (key) => records.get(key) || null,
+    getWithMetadata: async (key) => (records.has(key) ? { data: records.get(key), etag: etags.get(key) } : null),
+    setJSON: async (key, value, options) => {
+      if (key.startsWith("meta:")) { writes.push(key); records.set(key, value); return { modified: true }; }
+      if (!options || options.onlyIfMatch !== etags.get(key)) return { modified: false };
+      version += 1;
+      etags.set(key, "etag-" + version);
+      writes.push(key);
+      records.set(key, value);
+      return { modified: true };
+    },
   };
 
   const first = await fn._scrubLegacyIps(fake);
-  assert.deepEqual(first, { scanned: 2, scrubbed: 1, complete: true });
-  assert.equal(tasks.get(rawId).clientIp, fn._hashIp(raw), "the raw address is rewritten to its hash");
-  assert.equal(tasks.get(hashedId).clientIp, hashed, "an already-hashed record is left alone");
-  assert.ok(writes.includes("meta:ip-scrub-v1"), "a finished pass is marked done");
+  assert.equal(first.scanned, 2);
+  assert.equal(first.scrubbed, 1);
+  assert.equal(first.complete, true, "empty buckets are free, so one pass reaches the end");
+  assert.equal(records.get(rawId).clientIp, fn._hashIp(raw), "the raw address is rewritten to its hash");
+  assert.equal(records.get(hashedId).clientIp, hashed, "an already-hashed record is left alone");
+  assert.equal(records.get("meta:ip-scrub-v1").done, true, "a finished pass is marked done");
 
   const second = await fn._scrubLegacyIps(fake);
-  assert.deepEqual(second, { scanned: 0, scrubbed: 0, complete: true }, "the marker stops later scans");
+  assert.deepEqual(second, { scanned: 0, scrubbed: 0, conflicted: 0, complete: true }, "the marker stops later scans");
 });
 
-test("a legacy-address scrub finishes a large store over later passes", async () => {
-  const pages = Array.from({ length: 7 }, (_, p) => [
-    `task-${String(p).padStart(8, "0")}-0000-4000-8000-000000000000`,
-  ]);
-  let listCalls = 0;
-  let marker = false;
+test("a legacy-address scrub moves past finished buckets", async () => {
+  const buckets = "0123456789abcdef".split("");
+  const ids = buckets.slice(0, 7).map((c) => `task-${c}0000000-0000-4000-8000-000000000000`);
+  const records = new Map(ids.map((key) => [key, { id: key, clientIp: "203.0.113.9" }]));
+  const etags = new Map(ids.map((key, i) => [key, "etag-" + i]));
+  const prefixes = [];
+  let version = 100;
   const fake = {
-    list: () => ({ [Symbol.asyncIterator]: async function* () {
-      for (const page of pages) { listCalls += 1; yield { blobs: page.map((key) => ({ key, etag: "x" })) }; }
-    } }),
-    get: async (key) => (key.startsWith("meta:") ? (marker ? { done: true } : null) : { clientIp: "203.0.113.9" }),
-    setJSON: async (key) => { if (key.startsWith("meta:")) marker = true; },
+    list: ({ prefix }) => {
+      prefixes.push(prefix);
+      return pagesOf([[...records.keys()].filter((key) => key.startsWith(prefix))]);
+    },
+    get: async (key) => records.get(key) || null,
+    getWithMetadata: async (key) => (records.has(key) ? { data: records.get(key), etag: etags.get(key) } : null),
+    setJSON: async (key, value, options) => {
+      if (key.startsWith("meta:")) { records.set(key, value); return { modified: true }; }
+      if (!options || options.onlyIfMatch !== etags.get(key)) return { modified: false };
+      version += 1;
+      etags.set(key, "etag-" + version);
+      records.set(key, value);
+      return { modified: true };
+    },
   };
 
   const first = await fn._scrubLegacyIps(fake);
-  assert.equal(first.scanned, 5, "only five pages are read in one pass");
-  assert.equal(first.complete, false, "a page-limited pass is not marked done");
-  assert.equal(listCalls, 5, "the listing stops at the page budget");
-  assert.equal(marker, false, "later sweeps finish the store");
+  const afterFirst = prefixes.slice();
+  assert.equal(first.scrubbed, 5, "only the page budget is rewritten per pass");
+  assert.equal(first.complete, false);
+
+  const second = await fn._scrubLegacyIps(fake);
+  const afterSecond = prefixes.slice(afterFirst.length);
+  assert.ok(!afterSecond.some((p) => afterFirst.includes(p)),
+    "a bucket finished in the first pass is not listed again: " + JSON.stringify(afterSecond));
+  assert.equal(second.scrubbed, 2, "the remaining records are rewritten in the next pass");
+  assert.equal(records.get("meta:ip-scrub-v1").done, true, "all buckets are done");
+});
+
+test("a legacy-address scrub never overwrites a newer task record", async () => {
+  const id = "task-11111111-1111-4111-8111-111111111111";
+  const newer = { id, clientIp: fn._hashIp("203.0.113.9"), note: "written by a newer request" };
+  const records = new Map([[id, { id, clientIp: "203.0.113.9" }]]);
+  let conditional = null;
+  const fake = {
+    list: ({ prefix }) => pagesOf([[id].filter((key) => key.startsWith(prefix))]),
+    get: async (key) => records.get(key) || null,
+    getWithMetadata: async (key) => (records.has(key) ? { data: records.get(key), etag: "etag-1" } : null),
+    setJSON: async (key, value, options) => {
+      if (key.startsWith("meta:")) { records.set(key, value); return { modified: true }; }
+      conditional = options && options.onlyIfMatch;
+      // The ETag moved on: another request wrote this task after it was read.
+      records.set(key, newer);
+      return { modified: false };
+    },
+  };
+
+  const result = await fn._scrubLegacyIps(fake);
+
+  assert.equal(conditional, "etag-1", "the rewrite is conditional on the ETag that was read");
+  assert.equal(result.scrubbed, 0);
+  assert.equal(result.conflicted, 1, "the lost race is reported, not written over the newer record");
+  assert.equal(records.get(id).note, "written by a newer request", "the newer record is untouched");
 });
 
 test("a sweep deletes counters in concurrent batches", async () => {

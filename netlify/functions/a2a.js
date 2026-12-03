@@ -155,56 +155,87 @@ async function sweepMids(s) {
 
 // ---- legacy address scrub --------------------------------------------------
 // Earlier deploys stored the raw client address in task records. Each pass rewrites
-// a bounded set of them to the hashed client id, and a marker stops the scan once a
-// pass reached the end of the store with nothing left to rewrite.
+// a bounded set of them with the hashed client id. The first key character splits
+// the store into 16 buckets, a marker records the next unfinished bucket, and a
+// finished bucket is never listed again, so a small store clears in one pass and
+// a large one stops rescanning the same pages on every sweep.
 const IP_SCRUB_PAGES = 5;
 const IP_SCRUB_CONCURRENCY = 20;
 const IP_SCRUB_MARKER = "meta:ip-scrub-v1";
+const IP_SCRUB_BUCKETS = "0123456789abcdef".split("");
 const HASHED_CLIENT = /^[0-9a-f]{32}$/;
 
-async function scrubLegacyIps(s) {
-  try {
-    const marker = await s.get(IP_SCRUB_MARKER, { type: "json" });
-    if (marker && marker.done) return { scanned: 0, scrubbed: 0, complete: true };
-  } catch (e) { /* an unreadable marker just means the scan runs again */ }
+// Only the address field changes, and the write is conditional on the ETag that
+// was read: a task updated concurrently between the read and the write loses the
+// write and is left alone, instead of being overwritten with the older copy.
+async function rewriteLegacyIps(s, keys, tally) {
+  for (let i = 0; i < keys.length; i += IP_SCRUB_CONCURRENCY) {
+    await Promise.all(keys.slice(i, i + IP_SCRUB_CONCURRENCY).map(async (key) => {
+      let found;
+      try { found = await s.getWithMetadata(key, { type: "json" }); }
+      catch (e) { tally.failed += 1; logBlobsError("legacy task read", { task_id: key }, e); return; }
+      if (!found || !found.data || typeof found.data !== "object") return;
+      if (typeof found.etag !== "string") { tally.failed += 1; return; }
+      const task = found.data;
+      if (typeof task.clientIp !== "string" || HASHED_CLIENT.test(task.clientIp)) return;
+      task.clientIp = hashIp(task.clientIp);
+      try {
+        const write = await s.setJSON(key, task, { onlyIfMatch: found.etag });
+        if (!write || write.modified === false) { tally.conflicted += 1; return; }
+        tally.scrubbed += 1;
+      } catch (e) { tally.failed += 1; logBlobsError("legacy task rewrite", { task_id: key }, e); }
+    }));
+  }
+}
 
-  let page = 0;
-  let scanned = 0;
-  let scrubbed = 0;
-  let failed = 0;
+async function scrubLegacyIps(s) {
+  let marker = null;
+  try { marker = await s.get(IP_SCRUB_MARKER, { type: "json" }); }
+  catch (e) { /* an unreadable marker just means the scan runs again */ }
+  if (marker && marker.done)
+    return { scanned: 0, scrubbed: 0, conflicted: 0, complete: true };
+
+  let idx = IP_SCRUB_BUCKETS.indexOf(String((marker && marker.next) || ""));
+  if (idx < 0) idx = 0;
+
+  const tally = { scanned: 0, scrubbed: 0, conflicted: 0, failed: 0 };
+  let pages = 0;
   let stopped = false;
-  for await (const result of s.list({ prefix: "task-", paginate: true })) {
-    page += 1;
-    const keys = [];
-    for (const b of result.blobs) {
-      const key = String(b.key || "");
-      if (TASK_ID.test(key)) keys.push(key);
+  while (idx < IP_SCRUB_BUCKETS.length && !stopped) {
+    if (pages >= IP_SCRUB_PAGES) break; // the budget is spent: later sweeps go on
+    const bucket = IP_SCRUB_BUCKETS[idx];
+    let bucketDone = true;
+    for await (const result of s.list({ prefix: "task-" + bucket, paginate: true })) {
+      const keys = [];
+      for (const b of result.blobs) {
+        const key = String(b.key || "");
+        if (TASK_ID.test(key)) keys.push(key);
+      }
+      // A page of records is the real work and counts against the budget; an empty
+      // bucket costs nothing, so an empty slice of the store is walked through.
+      if (keys.length) {
+        if (pages >= IP_SCRUB_PAGES) { bucketDone = false; break; }
+        pages += 1;
+      }
+      tally.scanned += keys.length;
+      await rewriteLegacyIps(s, keys, tally);
+      if (tally.failed > 0) { bucketDone = false; break; }
     }
-    scanned += keys.length;
-    // Reads and rewrites go out in small concurrent batches, never serially.
-    for (let i = 0; i < keys.length; i += IP_SCRUB_CONCURRENCY) {
-      await Promise.all(keys.slice(i, i + IP_SCRUB_CONCURRENCY).map(async (key) => {
-        let task;
-        try { task = await s.get(key, { type: "json" }); }
-        catch (e) { failed += 1; logBlobsError("legacy task read", { task_id: key }, e); return; }
-        if (!task || typeof task !== "object") return;
-        if (typeof task.clientIp !== "string" || HASHED_CLIENT.test(task.clientIp)) return;
-        task.clientIp = hashIp(task.clientIp);
-        try { await s.setJSON(key, task); scrubbed += 1; }
-        catch (e) { failed += 1; logBlobsError("legacy task rewrite", { task_id: key }, e); }
-      }));
-    }
-    // A store larger than the page budget is finished by later sweeps, not one call.
-    if (page >= IP_SCRUB_PAGES) { stopped = true; break; }
+    if (!bucketDone) { stopped = true; break; }
+    idx += 1;
   }
-  // The marker is only set after a pass that reached the end of the store and lost
-  // nothing to a read or write error; otherwise the next sweep runs again.
-  const complete = !stopped && failed === 0;
-  if (complete) {
-    try { await s.setJSON(IP_SCRUB_MARKER, { done: true, at: Date.now() }); }
-    catch (e) { logBlobsError("legacy scrub marker write", {}, e); }
-  }
-  return { scanned, scrubbed, complete };
+
+  // The marker is only set to done after every bucket was finished and nothing was
+  // lost to a read or write error; otherwise the next sweep resumes at `next`.
+  const complete = !stopped && tally.failed === 0 && idx >= IP_SCRUB_BUCKETS.length;
+  const nextBucket = IP_SCRUB_BUCKETS[Math.min(idx, IP_SCRUB_BUCKETS.length - 1)];
+  try {
+    await s.setJSON(IP_SCRUB_MARKER,
+      complete ? { done: true, at: Date.now() } : { next: nextBucket, at: Date.now() });
+  } catch (e) { logBlobsError("legacy scrub marker write", {}, e); }
+  if (tally.conflicted)
+    console.log("a2a legacy scrub skipped " + tally.conflicted + " concurrently updated task record(s)");
+  return { scanned: tally.scanned, scrubbed: tally.scrubbed, conflicted: tally.conflicted, complete };
 }
 
 // One schedule for all the background work: rate-limit counters, message-index
