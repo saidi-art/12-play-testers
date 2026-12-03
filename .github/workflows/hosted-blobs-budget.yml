@@ -32,9 +32,9 @@ jobs:
         with:
           node-version: "20"
 
-      # The repo has no lockfile, so npm ci is not available here.
+      # npm ci fails when package-lock.json is stale, instead of resolving fresh.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run the hosted budget test
         env:

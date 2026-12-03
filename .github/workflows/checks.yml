@@ -53,8 +53,9 @@ jobs:
         run: bash scripts/build_site.sh
 
       # The tests load @netlify/blobs, so the install step is required.
+      # npm ci fails when package-lock.json is stale, instead of resolving fresh.
       - name: Install test dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: A2A endpoint tests
         run: node --test tests/*.test.js
