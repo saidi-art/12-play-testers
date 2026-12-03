@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Keep package-lock.json current; the CI install steps run npm ci, so drift
+  # from package.json fails the build instead of silently resolving.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
