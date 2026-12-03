@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Handle Google Play Closed Testing Feedback for Your 12 Testers Requirement — 12 Play Testers</title>
+<meta name="description" content="If you have a new personal Google Play developer account created after November 13, 2023, you must complete a closed test with at least 12 opted-in testers">
+<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="https://play.kubeai.info/guides/google-play-closed-testing-feedback/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="12 Play Testers">
+<meta property="og:title" content="How to Handle Google Play Closed Testing Feedback for Your 12 Testers Requirement">
+<meta property="og:description" content="If you have a new personal Google Play developer account created after November 13, 2023, you must complete a closed test with at least 12 opted-in testers">
+<meta property="og:url" content="https://play.kubeai.info/guides/google-play-closed-testing-feedback/">
+<meta name="twitter:card" content="summary">
+<style>
+.prose{max-width:720px;padding-bottom:80px}
+.prose h1{font-size:clamp(32px,4.6vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:44px 0 14px}
+.prose h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 8px}
+.prose p{color:var(--slate);margin:0 0 12px}
+.prose ul,.prose ol{margin:10px 0 16px;padding-left:20px}
+.prose li{color:var(--slate);margin:6px 0}
+.prose a{color:var(--done);text-decoration:underline}
+.prose hr{border:0;border-top:1px solid var(--line,#e5e5e5);margin:28px 0}
+</style>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "Article", "headline": "How to Handle Google Play Closed Testing Feedback for Your 12 Testers Requirement", "url": "https://play.kubeai.info/guides/google-play-closed-testing-feedback/", "author": {"@type": "Organization", "name": "KubeAI", "url": "https://kubeai.info"}, "publisher": {"@type": "Person", "name": "Yacine Zairi"}}
+</script>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <a class="brand" href="/">12 Play Testers</a>
+    <nav aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+    <a class="btn btn-dark btn-sm" href="/#contact">Get in touch</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="prose">
+    <h1>How to Handle Google Play Closed Testing Feedback for Your 12 Testers Requirement</h1>
+<p>If you have a new personal Google Play developer account created after November 13, 2023, you must complete a closed test with at least 12 opted-in testers for 14 consecutive days before you can apply for production access. This step helps identify issues, gather real user input, and meet Google&#x27;s policy for new apps.</p>
+<p>This guide walks you through the exact process in the Play Console. It focuses on setting up the closed test, collecting and reviewing <strong>google play closed testing feedback</strong>, keeping your testers active, and applying for production. Follow these steps in order.</p>
+<h2>Prerequisites Before Starting Closed Testing</h2>
+<ul>
+<li>Your app must be fully set up in the Play Console with a complete store listing, privacy policy, and all required graphics and descriptions.
+</li>
+<li>Upload a signed Android App Bundle (AAB) or APK that is ready for release. Use version code higher than any previous internal tests.
+</li>
+<li>Prepare clear instructions for testers: what features to use, how often to open the app, and how to report problems.
+</li>
+<li>Decide on a feedback channel. This can be an email address, a Google Form, or a simple website form. You will enter this in the Play Console so testers see it on their opt-in page.
+</li>
+<li>Recruit 12–15 real people with distinct Google accounts on physical Android devices. Testers should not share the same household or network if possible, as Google may count them as fewer unique users. Emulators do not count.
+</li>
+</ul>
+<p><strong>12 Play Testers</strong> is a managed closed-testing service that connects solo developers with qualified testers who understand the 14-day requirement and provide structured feedback.</p>
+<h2>Step 1: Create or Select Your Closed Testing Track</h2>
+<ol>
+<li>Sign in to the <a href="https://play.google.com/console">Play Console</a>.
+</li>
+<li>Select your app from the list.
+</li>
+<li>In the left menu, go to <strong>Release</strong> &gt; <strong>Testing</strong> &gt; <strong>Closed testing</strong>.
+</li>
+<li>If no track exists, click <strong>Create closed testing track</strong> (or <strong>Create track</strong> in the top right).
+</li>
+<li>Enter a track name for your reference (for example, “Pre-Production Closed Test”). This name is not visible to testers.
+</li>
+<li>Choose how to manage testers: select <strong>Email list</strong> (recommended for solo developers).
+</li>
+<li>Click <strong>Create track</strong>.
+</li>
+</ol>
+<h2>Step 2: Add Your Testers via Email List</h2>
+<ol>
+<li>On the Closed testing page, click <strong>Manage track</strong>.
+</li>
+<li>Go to the <strong>Testers</strong> tab.
+</li>
+<li>Under “Testers”, click <strong>Create email list</strong>.
+</li>
+<li>Give the list a name (for example, “Closed Test Group 1”). You can reuse this list for future apps.
+</li>
+<li>Enter the 12 or more tester email addresses separated by commas, or upload a CSV file. Each address must be a valid Google account.
+</li>
+<li>Click <strong>Save changes</strong>, then <strong>Create</strong>.
+</li>
+<li>Return to the Testers tab and select the list you just created so it is assigned to this track.
+</li>
+<li>In the feedback section, enter your feedback URL or email address. This appears on the tester opt-in page.
+</li>
+<li>Copy the shareable opt-in link shown on the page. This is the main link you will send to testers.
+</li>
+</ol>
+<h2>Step 3: Upload and Prepare Your Release</h2>
+<ol>
+<li>Still in <strong>Manage track</strong>, go to the <strong>Releases</strong> or <strong>App bundles</strong> tab.
+</li>
+<li>Click <strong>Create new release</strong> or <strong>Upload new app bundle</strong>.
+</li>
+<li>Drag and drop your signed AAB file or click to browse.
+</li>
+<li>Add release notes for testers (optional but helpful — explain what is new or what to focus on).
+</li>
+<li>Click <strong>Review release</strong>.
+</li>
+<li>Check that everything looks correct, then click <strong>Start rollout to closed testing</strong> (or <strong>Roll out</strong>).
+</li>
+<li>Confirm the rollout. It may take a few hours for the test version to become available.
+</li>
+</ol>
+<p>Once rolled out, send the opt-in link to your testers and ask them to join immediately.</p>
+<h2>Step 4: Guide Testers to Join and Stay Active for 14 Days</h2>
+<ol>
+<li>Ask each tester to open the opt-in link on their Android device while signed in with the email you added.
+</li>
+<li>They will see a page with your app’s details and the feedback channel. They click <strong>Become a tester</strong> or <strong>Join</strong>.
+</li>
+<li>The app appears in their Google Play library under “My apps &amp; games” &gt; <strong>Beta</strong> or in the search results if they use the direct link.
+</li>
+<li>They must install the app and open it daily for at least 14 consecutive days while remaining opted in.
+</li>
+<li>Emphasize that they should use the app like a normal user: explore all screens, perform typical tasks, and keep it installed. Short daily sessions are usually enough if consistent.
+</li>
+<li>Remind them not to opt out during the 14 days. Opting out and re-joining resets their consecutive days count.
+</li>
+</ol>
+<p>Provide your testing instructions via email or a shared document when you send the opt-in link.</p>
+<h2>Step 5: Collect Google Play Closed Testing Feedback</h2>
+<p>Testers can submit private feedback directly in the Play Store app. This feedback is visible only to you.</p>
+<p>To view it:</p>
+<ol>
+<li>In Play Console, go to <strong>Ratings &amp; reviews</strong> &gt; <strong>Testing feedback</strong>.
+</li>
+<li>Use the filters to sort by date, app version, device type, or language.
+</li>
+<li>Use the search box to look for keywords such as “crash”, “slow”, or specific feature names.
+</li>
+<li>Read each piece of feedback. You can reply directly to testers from this screen if needed.
+</li>
+</ol>
+<p>Encourage additional feedback through your chosen channel (email or form). Many testers prefer to write longer comments outside the Play Store feedback box.</p>
+<p>Common useful feedback includes:</p>
+<ul>
+<li>UI issues on different screen sizes
+</li>
+<li>Performance on low-end devices
+</li>
+<li>Bugs that only appear after several days of use
+</li>
+<li>Confusing wording in the app
+</li>
+<li>Feature requests
+</li>
+</ul>
+<p>Keep a spreadsheet to log feedback themes. This helps when you later summarize your testing for the production application.</p>
+<h2>Step 6: Monitor Progress in the Dashboard</h2>
+<ol>
+<li>Return to the main <strong>Dashboard</strong> in Play Console.
+</li>
+<li>Look at the closed testing status section. It shows how many testers are currently opted in and how many days of testing have been recorded.
+</li>
+<li>The counter updates based on actual usage. Google checks that testers have the app installed and are actively using it.
+</li>
+<li>Check this daily. If the number of active testers drops below 12, add replacements quickly and ask them to start their 14 days.
+</li>
+</ol>
+<p>The 14 days must be consecutive for the group of 12. The clock effectively runs from when the 12th tester reaches the required activity level while all remain opted in.</p>
+<h2>Step 7: Apply for Production Access</h2>
+<p>Once you have at least 12 testers opted in for the last 14 consecutive days:</p>
+<ol>
+<li>Go to the <strong>Dashboard</strong>.
+</li>
+<li>Click <strong>Apply for production</strong>.
+</li>
+<li>Answer the questions about your closed test, your app, and production readiness. Be honest and specific about the feedback you received and changes you made.
+</li>
+<li>Submit the application.
+</li>
+</ol>
+<p>Google reviews your submission. If approved, you gain access to publish to production. You can continue using the closed test track for further updates if needed.</p>
+<h2>Troubleshooting Common Issues with Closed Testing Feedback and Requirements</h2>
+<ul>
+<li><strong>Dashboard shows fewer than 12 testers</strong>: Testers may not be using the app daily, may be on the same network, or may have opted out temporarily. Ask them to confirm daily use and check their Google account. Add 2–3 extra testers as backup.
+</li>
+<li><strong>No feedback appearing in Testing feedback</strong>: Testers may not have submitted any. Send a polite reminder mid-test asking them to use the in-app feedback or your external channel. Some testers only report if they see a major problem.
+</li>
+<li><strong>Opt-in link gives error or 404</strong>: Testers must be signed in with the exact Google account you added to the email list. The release must be rolled out and published.
+</li>
+<li><strong>Testing days not counting</strong>: Make sure testers open and interact with the app each day. Background running or one quick open may not register as active testing. Real usage (scrolling, tapping buttons, completing flows) is required.
+</li>
+<li><strong>Feedback is vague or unhelpful</strong>: In your initial instructions, give specific prompts such as “Try the login flow on a slow connection” or “Use the app for 10 minutes daily and note any crashes.”
+</li>
+<li><strong>Email says “More testing required”</strong>: This usually means one or more of the 12 testers did not maintain consistent daily use or dropped out. You must restart the 14-day period with a full set of 12.
+</li>
+<li><strong>App not updating for testers</strong>: It can take several hours after a new bundle is rolled out. Ask testers to check for updates in the Play Store or reinstall.
+</li>
+</ul>
+<p>Review the Pre-launch report (under <strong>Testing</strong> &gt; <strong>Pre-launch report</strong>) for automated crash and performance data. Combine this with human <strong>google play closed testing feedback</strong> for the strongest application.</p>
+<p>Running a successful closed test takes planning and consistent communication with your testers. Many solo developers find it challenging to recruit and manage 12 reliable people who will stay active for two full weeks.</p>
+<p><strong>12 Play Testers</strong> offers a managed closed-testing service designed specifically for developers in your situation. Visit the contact page at https://play.kubeai.info/contact/ or email quotes@kubeai.info for a quote.</p>
+<hr>
+<p><em>Draft prepared with AI assistance (Grok). Every guide is reviewed by the KubeAI team before publishing.</em></p>
+<p>Publisher: Yacine Zairi</p>
+<p>Questions or a quote? <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> or the <a href="/contact/">contact page</a>.</p>
+<p>Spotted an error? <a href="mailto:corrections@kubeai.info">corrections@kubeai.info</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">12 Play Testers, a KubeAI service &middot; <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> &middot; <a href="https://kubeai.info">kubeai.info</a> &middot; <a href="https://www.youtube.com/@KubeAI">YouTube @KubeAI</a> &middot; <a href="/about/">About</a> &middot; <a href="/contact/">Contact</a> &middot; <a href="/privacy/">Privacy</a></div>
+</footer>
+</body>
+</html>
