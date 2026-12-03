@@ -11,11 +11,20 @@ const assert = require("node:assert/strict");
 
 const sent = [];
 let formspreeDown = false;
+let formspreeHang = false;
 let currentIp = "ip-default";
 
 globalThis.fetch = async (url, opts = {}) => {
-  sent.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null });
+  sent.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null, hasSignal: !!opts.signal });
   if (String(url).includes("formspree")) {
+    // A hung request stays pending until the caller's timeout aborts it.
+    if (formspreeHang) {
+      return new Promise((resolve, reject) => {
+        if (!opts.signal) return resolve(new Response('{"ok":true}', { status: 200 }));
+        if (opts.signal.aborted) return reject(opts.signal.reason);
+        opts.signal.addEventListener("abort", () => reject(opts.signal.reason), { once: true });
+      });
+    }
     return formspreeDown
       ? new Response("bad gateway", { status: 502 })
       : new Response('{"ok":true}', { status: 200 });
@@ -206,6 +215,33 @@ test("a failed quote delivery is reported honestly and stays retryable", async (
   } finally {
     formspreeDown = false;
   }
+});
+
+test("a hung inquiry fetch is cut off by the timeout", async () => {
+  useIp("timeout");
+  const before = formspreeCalls().length;
+  let failed;
+  formspreeHang = true;
+  fn._setFormspreeTimeout(50); // keep the suite fast; production uses 8s
+  try {
+    const started = Date.now();
+    failed = (await post(ask())).body.result;
+    assert.ok(Date.now() - started >= 40, "the handler waited for the fetch timeout");
+  } finally {
+    formspreeHang = false;
+    fn._setFormspreeTimeout(8 * 1000);
+  }
+
+  assert.equal(formspreeCalls().length, before + 1, "the inquiry was attempted once");
+  assert.equal(formspreeCalls().at(-1).hasSignal, true, "the fetch carries an abort signal");
+  assert.equal(failed.status.state, "TASK_STATE_FAILED", "a timed-out delivery is not reported as working");
+  assert.equal(failed.inquirySent, false);
+  assert.match(taskText(failed), /nothing is logged yet/);
+  assert.doesNotMatch(taskText(failed), /within 4h/i, "no reply promise when delivery timed out");
+
+  const retried = (await post(send([{ kind: "text", text: "retry please" }], { taskId: failed.id }))).body.result;
+  assert.equal(retried.status.state, "TASK_STATE_WORKING", "the timed-out task is retryable");
+  assert.equal(retried.inquirySent, true);
 });
 
 test("a request without A2A-Version is refused", async () => {

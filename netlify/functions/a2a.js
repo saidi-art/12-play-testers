@@ -353,6 +353,12 @@ function missingFields(fl) {
   return missing;
 }
 
+// A hung Formspree request would hold the function until Netlify kills it (10s default),
+// so delivery is bounded below that: the task then reports the honest "nothing is logged
+// yet" failure and resending retries it. Offline tests shorten this budget.
+const FORMSPREE_TIMEOUT_MS = 8 * 1000;
+let _formspreeTimeoutMs = FORMSPREE_TIMEOUT_MS;
+
 // The only place an email is sent, so every path that notifies the inbox (quote, booking,
 // retry) is covered by the same budgets.
 async function sendInquiry(task, fl, subjectTag) {
@@ -382,6 +388,7 @@ async function sendInquiry(task, fl, subjectTag) {
     const r = await fetch(FORMSPREE, {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(_formspreeTimeoutMs),
     });
     return { ok: r.ok, throttled: false, retryAfter: 0 };
   } catch (e) { return { ok: false, throttled: false, retryAfter: 0 }; }
@@ -737,3 +744,4 @@ exports._sweepRates = sweepRates; // offline tests only
 exports._sweepMids = sweepMids;
 exports._sweepAll = sweepAll;
 exports._takeBudget = takeBudget;
+exports._setFormspreeTimeout = (ms) => { _formspreeTimeoutMs = ms; }; // offline tests only
