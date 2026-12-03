@@ -1,7 +1,7 @@
 [build]
   # Stage only public site assets into dist/ (see scripts/build_site.sh). Publishing the
   # repo root used to expose scripts/queue.json, netlify/functions/a2a.js and package.json.
-  command = "npm ci --no-audit --no-fund && bash scripts/build_site.sh"
+  command = "npm ci --ignore-scripts --no-audit --no-fund && bash scripts/build_site.sh"
   publish = "dist"
 
 [build.environment]

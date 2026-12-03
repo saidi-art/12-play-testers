@@ -40,6 +40,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const MAX_FIELD_CHARS = 600;
 const MAX_PARTS = 12;
 const MAX_HISTORY = 20;
+const MAX_BATCH = 10; // JSON-RPC calls per POST (bounds the work and the response)
 const RATE = {
   requests: { limit: 150, window: 600 },        // per IP, every POST (poll-tolerant: 15/min)
   tasks: { limit: 20, window: 3600 },           // per IP, new tasks (bounds blob writes)
@@ -564,7 +565,7 @@ const handlerV1 = async (event) => {
         RATE.tasks.limit + " new tasks per IP per hour, " + RATE.inquiries.limit +
         " inquiries per IP per hour and " + RATE.globalInquiries.limit + " service-wide; over-limit " +
         "calls get HTTP 429 or a JSON-RPC rate-limit error, and no email is sent. Payloads are capped " +
-        "at " + MAX_BODY_BYTES + " bytes. Agent Card: " + CARD_URL,
+        "at " + MAX_BODY_BYTES + " bytes, and a JSON-RPC batch at " + MAX_BATCH + " calls. Agent Card: " + CARD_URL,
     });
   }
   if (m !== "POST") return reply(405, { error: "method_not_allowed", allowed: ["GET", "OPTIONS", "POST"] });
@@ -633,6 +634,10 @@ const handlerV1 = async (event) => {
   };
 
   if (Array.isArray(parsed)) {
+    // A batch is answered in full, so it is capped: one POST cannot turn into an
+    // arbitrarily long list of RPC calls or an unbounded array response.
+    if (parsed.length > MAX_BATCH)
+      return reply(200, rpcErr(null, -32600, "Batch too large", { limit: MAX_BATCH }), A2A_CT);
     const out = [];
     for (const req of parsed) { const r = await one(req); if (!(r && r.result && r.result.id === undefined)) out.push(r); }
     return reply(200, out.length ? out : null, A2A_CT);
@@ -640,6 +645,31 @@ const handlerV1 = async (event) => {
   const res = await one(parsed);
   return reply(200, res, A2A_CT);
 };
+
+// Read the request body with the cap applied as it arrives. A Content-Length that is
+// already too large is refused without reading, and an unannounced oversized body is
+// abandoned as soon as it crosses MAX_BODY_BYTES instead of being buffered whole.
+async function readBodyBounded(req) {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return { tooLarge: true, text: "" };
+  if (!req.body) return { tooLarge: false, text: "" };
+  const reader = req.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        try { await reader.cancel(); } catch (e) { /* already limited */ }
+        return { tooLarge: true, text: "" };
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } catch (e) { return { tooLarge: false, text: "" }; }
+  return { tooLarge: false, text: Buffer.concat(chunks).toString("utf8") };
+}
 
 // Netlify Functions v2 adapter: the v2 runtime provides the Netlify Blobs context and
 // the waitUntil hook the rate-limit sweep runs on, after the response.
@@ -649,10 +679,17 @@ exports.default = async (req, context) => {
   const headers = {};
   req.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
   const url = new URL(req.url);
+  const read = await readBodyBounded(req);
+  if (read.tooLarge)
+    return new Response(JSON.stringify(rpcErr(null, -32600, "Payload too large",
+      { limit_bytes: MAX_BODY_BYTES }), null, 2), {
+      status: 413,
+      headers: Object.assign({}, CORS, { "Content-Type": A2A_CT }),
+    });
   const event = {
     httpMethod: req.method,
     headers,
-    body: await req.text(),
+    body: read.text,
     queryStringParameters: Object.fromEntries(url.searchParams),
   };
   let r;
