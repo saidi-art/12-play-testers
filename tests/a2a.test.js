@@ -290,6 +290,70 @@ test("a sweep deletes at most 500 counters at once", async () => {
   assert.equal(deletes, 500);
 });
 
+test("a message-index sweep deletes records past the dedupe window", async () => {
+  const now = Date.now();
+  const record = (at) => (at === undefined ? { taskId: "task-x" } : { taskId: "task-x", at });
+  const store = new Map([
+    ["mid:fresh", record(now - 1000)],
+    ["mid:old", record(now - 31 * 24 * 3600 * 1000)],
+    ["mid:legacy", record(undefined)],
+  ]);
+  const deleted = [];
+  const fake = {
+    list: () => pagesOf([[...store.keys()]]),
+    get: async (key) => store.get(key),
+    delete: async (key) => { deleted.push(key); },
+  };
+
+  const count = await fn._sweepMids(fake);
+
+  assert.equal(count, 2);
+  assert.deepEqual(deleted.sort(), ["mid:legacy", "mid:old"]);
+});
+
+test("a message-index sweep looks at a bounded number of records", async () => {
+  const now = Date.now();
+  const pages = Array.from({ length: 5 }, (_, p) =>
+    ({ blobs: Array.from({ length: 1000 }, (_, i) => ({ key: `mid:${p}-${i}`, etag: "x" })) }));
+  let reads = 0;
+  const fake = {
+    list: () => ({ [Symbol.asyncIterator]: async function* () {
+      for (const page of pages) yield page;
+    } }),
+    get: async () => { reads += 1; return { taskId: "task-x", at: now }; },
+    delete: async () => { throw new Error("nothing should be deleted"); },
+  };
+
+  const count = await fn._sweepMids(fake);
+
+  assert.equal(count, 0);
+  assert.equal(reads, 200, "only 200 records are looked at");
+});
+
+test("a sweep logs how many counters it deletes", async () => {
+  const oldWindow = Math.floor(Date.now() / 1000 / 600) - 2;
+  const fake = {
+    list: ({ prefix }) => pagesOf([
+      prefix === "rl:" ? [`rl:request:198.51.100.1:${oldWindow}`] : ["mid:old"],
+    ]),
+    get: async () => null,
+    delete: async () => {},
+  };
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => { logs.push(a.join(" ")); };
+  let result;
+  try { result = await fn._sweepAll(fake); } finally { console.log = orig; }
+
+  assert.deepEqual(result, { rateCounters: 1, mids: 1 });
+  const line = logs.find((l) => l.startsWith("a2a sweep "));
+  assert.ok(line, "the sweep is logged");
+  const logged = JSON.parse(line.slice("a2a sweep ".length));
+  assert.equal(logged.rate_counters, 1);
+  assert.equal(logged.message_index_records, 1);
+  assert.ok(Number.isFinite(logged.duration_ms));
+});
+
 test("a sweep deletes counters in concurrent batches", async () => {
   const idx = Math.floor(Date.now() / 1000 / 600) - 2;
   const keys = Array.from({ length: 500 }, (_, i) => `rl:request:198.51.100.${i}:${idx}`);

@@ -55,10 +55,15 @@ const windowLeft = (sec) => sec - (Math.floor(Date.now() / 1000) % sec);
 // so a sweep deletes it: the store stays bounded and no limit changes. Sweeps run at most
 // once per 15 minutes per instance, read at most 5 list pages and delete at most 500 keys
 // each, and only ever touch the rl:<budget>:<client>:<window> keys this worker writes.
+// The mid:<messageId> records are swept under the same schedule and bounds (see sweepMids).
 const RATE_SWEEP_MS = 15 * 60 * 1000;
 const RATE_SWEEP_PAGES = 5;
 const RATE_SWEEP_MAX = 500;
 const RATE_SWEEP_CONCURRENCY = 20; // deletes in flight at once
+const MID_SWEEP_AGE_SEC = 30 * 24 * 3600; // dedupe window for a repeated messageId
+const MID_SWEEP_PAGES = 5;
+const MID_SWEEP_MAX = 200; // records looked at (one read each) per sweep
+const MID_SWEEP_CONCURRENCY = 20;
 let _lastRateSweep = 0;
 
 // Window length for a counter, from its budget name (the key does not say which budget
@@ -106,9 +111,62 @@ async function sweepRates(s) {
   return stale.length;
 }
 
+// Message-index records (mid:<messageId>) only answer "was this message already accepted".
+// They have no TTL either, so a record older than MID_SWEEP_AGE_SEC is past any useful
+// dedupe: it is deleted. Records written before this deploy carry no timestamp and are
+// treated as expired, so the old backlog is cleared too; a resend older than the window
+// is no longer deduped and may open a new task.
+function midExpired(value, nowMs) {
+  return !value || typeof value !== "object" || !Number.isFinite(value.at) ||
+    nowMs - value.at >= MID_SWEEP_AGE_SEC * 1000;
+}
+
+async function sweepMids(s) {
+  const nowMs = Date.now();
+  const keys = [];
+  let page = 0;
+  // Same bounds as the rate sweep: a bounded number of pages and of records looked at,
+  // so a huge backlog is cleared over several sweeps, not inside one request.
+  for await (const result of s.list({ prefix: "mid:", paginate: true })) {
+    page += 1;
+    for (const b of result.blobs) {
+      if (keys.length >= MID_SWEEP_MAX) break;
+      keys.push(b.key);
+    }
+    if (keys.length >= MID_SWEEP_MAX || page >= MID_SWEEP_PAGES) break;
+  }
+  let stale = 0;
+  // Reads and deletes go out in small concurrent batches, never serially.
+  for (let i = 0; i < keys.length; i += MID_SWEEP_CONCURRENCY) {
+    await Promise.all(keys.slice(i, i + MID_SWEEP_CONCURRENCY).map(async (key) => {
+      let value;
+      try { value = await s.get(key, { type: "json" }); } catch (e) { return; }
+      if (!midExpired(value, nowMs)) return;
+      stale += 1;
+      try { await s.delete(key); } catch (e) { /* retried on the next sweep */ }
+    }));
+  }
+  return stale;
+}
+
+// One schedule for both sweeps: rate-limit counters first, then message-index records.
+// The counts are logged so the function log shows whether pruning is still working.
+async function sweepAll(s) {
+  const started = Date.now();
+  let rateCounters = 0;
+  let mids = 0;
+  try { rateCounters = await sweepRates(s); } catch (e) { /* best effort: limits still apply */ }
+  try { mids = await sweepMids(s); } catch (e) { /* best effort: dedupe still works */ }
+  console.log("a2a sweep " + JSON.stringify({
+    rate_counters: rateCounters, message_index_records: mids,
+    duration_ms: Date.now() - started,
+  }));
+  return { rateCounters, mids };
+}
+
 // The v2 runtime keeps the instance alive for context.waitUntil, so the sweep can run
 // after the response instead of inside a request (billing/logs follow it until it
-// settles, so it stays bounded by RATE_SWEEP_PAGES/MAX).
+// settles, so it stays bounded by RATE_SWEEP_PAGES/MAX and MID_SWEEP_PAGES/MAX).
 let _waitUntil = null;
 function background(p) {
   p.catch(() => {});
@@ -126,7 +184,7 @@ async function takeBudget(name, limit, windowSec) {
     try {
       if (Date.now() - _lastRateSweep >= RATE_SWEEP_MS) {
         _lastRateSweep = Date.now();
-        background(sweepRates(s)); // off the request path; limits apply regardless
+        background(sweepAll(s)); // off the request path; limits apply regardless
       }
       const cur = (await s.get(key, { type: "json" })) || { count: 0 };
       if (cur.count >= limit) return { ok: false, retryAfter: windowLeft(windowSec) };
@@ -179,7 +237,10 @@ async function putTask(t) {
   if (Array.isArray(t.history) && t.history.length > MAX_HISTORY) t.history = t.history.slice(-MAX_HISTORY);
   _mem.set(t.id, t);
   const s = store();
-  if (s) { try { await s.setJSON(t.id, t); await s.setJSON("mid:" + (t.lastMessageId || "none"), { taskId: t.id }); } catch (e) {} }
+  if (s) { try {
+    await s.setJSON(t.id, t);
+    await s.setJSON("mid:" + (t.lastMessageId || "none"), { taskId: t.id, at: Date.now() });
+  } catch (e) {} }
   return t;
 }
 async function loadTask(id) {
@@ -601,3 +662,5 @@ exports.default = async (req, context) => {
 };
 
 exports._sweepRates = sweepRates; // offline tests only
+exports._sweepMids = sweepMids;
+exports._sweepAll = sweepAll;
