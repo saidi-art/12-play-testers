@@ -1,11 +1,14 @@
 name: Hosted Blobs budget test
 
 # takeBudget's production path is the hosted Netlify Blobs store, which no local
-# test reaches: the suites use the SDK's BlobsServer. This workflow is manual only
-# (Actions > Hosted Blobs budget test > Run workflow) and runs the gated hosted
-# test with the repository secrets, so the real data plane is exercised on demand.
-# Set repository secrets NETLIFY_SITE_ID and NETLIFY_BLOBS_TOKEN first.
+# test reaches: the suites use the SDK's BlobsServer. This workflow runs weekly
+# (Monday 08:17 Paris) and can also be run on demand
+# (Actions > Hosted Blobs budget test > Run workflow); it exercises the gated
+# hosted test with the repository secrets against the real data plane.
 on:
+  schedule:
+    # Mondays 07:17 UTC = 08:17 Paris (CET)
+    - cron: "17 7 * * 1"
   workflow_dispatch:
 
 permissions:
