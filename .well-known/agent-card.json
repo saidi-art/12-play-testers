@@ -1,6 +1,7 @@
 {
   "name": "12 Play Testers",
   "description": "Managed Google Play closed testing for Android apps: 12 human testers on real devices, using the app every day for 14 consecutive days, so a new developer account can apply for production access. Operated by KubeAI. Every order starts as pending authorisation: Yacine Zairi, the accountable human, must authorise it, and the client must confirm the quote, before testers are engaged or payment is arranged. A real person aims to reply within 4h (a target, not a guarantee, 24/7). Quote intake runs through this agent's request_quote skill at https://play.kubeai.info/a2a, or email quotes@kubeai.info.",
+  "url": "https://play.kubeai.info/a2a",
   "version": "1.0.0",
   "provider": {
     "organization": "KubeAI",
