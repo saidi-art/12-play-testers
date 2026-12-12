@@ -54,7 +54,7 @@
 </li>
 <li>Those testers must stay opted in <strong>continuously for the last 14 days</strong> at the moment you apply for production access.
 </li>
-<li>The testers must actually install the app from the test link or store listing and use it in a way that resembles normal user behavior.
+<li>The testers must install the app from the test link or store listing. Google’s published rule is the continuous 14-day opt-in per Google account; it does not document a minimum level of usage.
 </li>
 </ul>
 <p>Only after these conditions are met can you go to the Play Console Dashboard and submit the application for production access. You will answer questions about your testing process, the issues you found and fixed, and your app’s readiness.</p>
@@ -100,12 +100,12 @@
 <li><strong>Monitor tester engagement</strong>
 </li>
 </ol>
-<p>   Testers need to open and use the app regularly. Google tracks installation and usage signals. Emulators do not count. Multiple devices under the same person usually count as only one tester. Testers on the same home or office network may sometimes be grouped together.</p>
+<p>   Google’s documented rule is the continuous 14-day opt-in, counted per Google account. It has not published the exact signals it checks, so the safest approach is to keep testers genuinely engaged: app installed, opened regularly, and used like a normal app. Google does note that some devices, such as emulators, may not be counted.</p>
 <ol>
 <li><strong>Wait for the 14 consecutive days</strong>
 </li>
 </ol>
-<p>   The 14 days are measured from when each tester opts in. The requirement is that at the time you apply, you have at least 12 testers who have been continuously opted in for the past 14 days without opting out. Google does not count people who opt in, drop out early, and then rejoin.</p>
+<p>   The 14 days are measured from when each tester opts in. The requirement is that at the time you apply, you have at least 12 testers who have been continuously opted in for the past 14 days. Google has not documented how it treats a tester who opts out and rejoins, so keeping testers opted in without breaks is the safe approach.</p>
 <ol>
 <li><strong>Apply for production access</strong>
 </li>
@@ -128,12 +128,12 @@
 <li><strong>Misconception: Testers only need to install the app once.</strong>
 </li>
 </ul>
-<p>  Installation alone is not enough. Testers must use the app in a realistic way over the 14 days. Simply opening it for a few seconds daily may not register as meaningful engagement. Google looks for usage patterns similar to real users.</p>
+<p>  Google’s published requirement is the 14-day continuous opt-in, not a documented minimum of usage. The exact engagement signals it uses are not public, so regular real use is the safe assumption rather than a rule you can lean on.</p>
 <ul>
 <li><strong>Misconception: You can use the same 12 people on multiple devices or emulators.</strong>
 </li>
 </ul>
-<p>  One person equals one tester, regardless of how many phones or tablets they use. Emulators are ignored entirely.</p>
+<p>  Google counts testers by their Google accounts, and its own help page notes that some devices, such as emulators, may not be counted. Twelve distinct people on their own accounts is the version of the rule that is clearly met.</p>
 <ul>
 <li><strong>Misconception: Feedback or ratings are required.</strong>
 </li>
@@ -148,12 +148,12 @@
 <li><strong>Misconception: Friends and family on the same Wi-Fi will count as separate testers.</strong>
 </li>
 </ul>
-<p>  Testers from the same household or office network risk being treated as non-unique. Recruiting people from different locations and networks improves your chances of being counted correctly.</p>
+<p>  Google counts testers by their Google accounts and has not published any network-based rules. What matters is 12 distinct Google accounts that stay opted in, so recruiting genuinely separate people is the safe way to meet it.</p>
 <ul>
 <li><strong>Misconception: You can buy or join “tester exchange” groups to meet the number quickly.</strong>
 </li>
 </ul>
-<p>  Many such groups result in low-engagement testers who install once and never use the app again. This often leads to Google requesting additional testing days because engagement signals are weak.</p>
+<p>  Many such groups result in low-engagement testers who install once and never use the app again. Since the documented rule is the 14-day continuous opt-in, a list of people who never touch the app is the fragile way to meet it.</p>
 <h2>Practical Tips for Solo Developers to Complete the Requirement</h2>
 <p>Focus on finding genuine testers who will actually keep the app installed and open it regularly. Good candidates include:</p>
 <ul>
