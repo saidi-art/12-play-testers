@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Play Closed Testing App Not Available: Fix It in 12 Steps — 12 Play Testers</title>
+<meta name="description" content="If you are a solo Android developer with a new Google Play personal developer account, you have probably seen the error “google play closed testing app not">
+<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="https://play.kubeai.info/guides/google-play-closed-testing-app-not-available/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="12 Play Testers">
+<meta property="og:title" content="Google Play Closed Testing App Not Available: Fix It in 12 Steps">
+<meta property="og:description" content="If you are a solo Android developer with a new Google Play personal developer account, you have probably seen the error “google play closed testing app not">
+<meta property="og:url" content="https://play.kubeai.info/guides/google-play-closed-testing-app-not-available/">
+<meta name="twitter:card" content="summary">
+<style>
+.prose{max-width:720px;padding-bottom:80px}
+.prose h1{font-size:clamp(32px,4.6vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:44px 0 14px}
+.prose h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 8px}
+.prose p{color:var(--slate);margin:0 0 12px}
+.prose ul,.prose ol{margin:10px 0 16px;padding-left:20px}
+.prose li{color:var(--slate);margin:6px 0}
+.prose a{color:var(--done);text-decoration:underline}
+.prose hr{border:0;border-top:1px solid var(--line,#e5e5e5);margin:28px 0}
+</style>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "Article", "headline": "Google Play Closed Testing App Not Available: Fix It in 12 Steps", "url": "https://play.kubeai.info/guides/google-play-closed-testing-app-not-available/", "author": {"@type": "Organization", "name": "KubeAI", "url": "https://kubeai.info"}, "publisher": {"@type": "Person", "name": "Yacine Zairi"}}
+</script>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <a class="brand" href="/">12 Play Testers</a>
+    <nav aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+    <a class="btn btn-dark btn-sm" href="/#contact">Get in touch</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="prose">
+    <h1>Google Play Closed Testing App Not Available: Fix It in 12 Steps</h1>
+<p>If you are a solo Android developer with a new Google Play personal developer account, you have probably seen the error “google play closed testing app not available” when trying to move forward with production access. Google requires a successful closed test with at least 12 opted-in testers who keep the app installed for 14 consecutive days before you can apply for production. This guide walks you through exactly what to do in the Play Console to complete that requirement and remove the block.</p>
+<p>The process is strict for new accounts. Follow these numbered steps in order. Each step includes the exact actions you need to take inside the Google Play Console.</p>
+<h2>Step 1: Log in to Google Play Console and Select Your App</h2>
+<ol>
+<li>Go to <a href="https://play.google.com/console">play.google.com/console</a>.
+</li>
+<li>Sign in with the Google account tied to your developer registration.
+</li>
+<li>From the list of apps, click the one you want to publish.
+</li>
+<li>In the left menu, click <strong>Testing</strong>.
+</li>
+</ol>
+<p>If you see a message that closed testing is not available or that you cannot proceed to production, continue with the next steps to set up a proper closed test.</p>
+<h2>Step 2: Create a New Closed Testing Track</h2>
+<ol>
+<li>Under <strong>Testing</strong>, select <strong>Closed testing</strong>.
+</li>
+<li>Click <strong>Create closed testing track</strong> if no track exists.
+</li>
+<li>Name the track something clear like “Required 12-Tester Track”.
+</li>
+<li>Click <strong>Create</strong>.
+</li>
+</ol>
+<p>This track will hold the version that counts toward the 14-day requirement.</p>
+<h2>Step 3: Upload Your App Bundle or APK</h2>
+<ol>
+<li>In the closed testing track you just created, click <strong>Manage</strong>.
+</li>
+<li>Under <strong>App bundles and APKs</strong>, click <strong>Upload</strong>.
+</li>
+<li>Select your signed Android App Bundle (.aab) or APK file.
+</li>
+<li>Wait for the upload to finish and for Google to complete automated checks.
+</li>
+<li>If any errors appear (missing privacy policy, content rating, etc.), fix them before continuing.
+</li>
+</ol>
+<h2>Step 4: Set Up the Testers List</h2>
+<ol>
+<li>In the same closed testing page, scroll to <strong>Testers</strong>.
+</li>
+<li>Click <strong>Create email list</strong>.
+</li>
+<li>Give the list a name such as “12-Tester-Group”.
+</li>
+<li>Add at least 12 real email addresses. These should be personal Gmail or G Suite accounts of people who agree to help.
+</li>
+<li>Save the list.
+</li>
+<li>Select this list under <strong>Choose a tester list</strong> for your closed testing track.
+</li>
+</ol>
+<p>Do not use fake emails or temporary accounts. Google can detect this and may invalidate the test.</p>
+<h2>Step 5: Write the Tester Invitation Message</h2>
+<ol>
+<li>In the closed testing track settings, find <strong>Tester feedback</strong> or <strong>Invitation message</strong>.
+</li>
+<li>Write a short, clear message. Example:
+<ul>
+<li>“Thank you for testing. Please keep the app installed for at least 14 days. Open it at least once per day. Report any crashes or issues.”
+</li>
+</ul>
+</li>
+<li>Save the message.
+</li>
+</ol>
+<p>This message appears in the email testers receive.</p>
+<h2>Step 6: Activate the Closed Test</h2>
+<ol>
+<li>At the top of the closed testing page, change the status from <strong>Draft</strong> to <strong>Active</strong>.
+</li>
+<li>Review all sections for warnings.
+</li>
+<li>Click <strong>Review and publish</strong> or <strong>Save changes</strong>.
+</li>
+<li>Confirm the rollout.
+</li>
+</ol>
+<p>Once active, testers will receive an invitation email with an opt-in link.</p>
+<h2>Step 7: Instruct Testers on How to Opt In and Use the App</h2>
+<p>Send each tester these exact instructions:</p>
+<ol>
+<li>Check your email for a message from Google Play.
+</li>
+<li>Click the <strong>Become a tester</strong> or <strong>Opt in</strong> link.
+</li>
+<li>On the test page, click <strong>Download the app</strong> or install from the Play Store link provided.
+</li>
+<li>Install the app.
+</li>
+<li>Open the app at least once every day for 14 consecutive days.
+</li>
+<li>Keep the app installed the entire time. Do not uninstall it.
+</li>
+<li>If the app crashes or has problems, note the details and tell the developer.
+</li>
+</ol>
+<p>Make sure all 12 testers complete this. Partial participation does not count.</p>
+<h2>Step 8: Monitor Tester Status in Play Console</h2>
+<ol>
+<li>Return to <strong>Closed testing</strong> in the Play Console.
+</li>
+<li>Click on your track.
+</li>
+<li>Look at the <strong>Testers</strong> tab or <strong>Statistics</strong> section.
+</li>
+<li>Check that the number of “active testers” or “opted-in users” reaches at least 12.
+</li>
+<li>Monitor the <strong>Retention</strong> or <strong>Days installed</strong> metrics. Google needs to see 14 consecutive days with the app installed on each tester’s device.
+</li>
+</ol>
+<p>It usually takes 2–3 days after all testers opt in for the metrics to start updating.</p>
+<h2>Step 9: Keep the Test Running for the Full 14 Days</h2>
+<p>Do not pause or end the test early. The 14 consecutive days must be completed while the test is active.</p>
+<ul>
+<li>Remind testers every few days to keep using the app.
+</li>
+<li>Check the console daily for any tester who drops off.
+</li>
+<li>If someone uninstalls before day 14, you must add a replacement tester and restart the 14-day count for that slot.
+</li>
+</ul>
+<h2>Step 10: Request Production Access After the Test Completes</h2>
+<ol>
+<li>After 14 days have passed with 12 testers keeping the app installed, go to <strong>All apps</strong> &gt; your app &gt; <strong>Publishing overview</strong>.
+</li>
+<li>Look for the section about production access or content rating review.
+</li>
+<li>If the “google play closed testing app not available” message is gone, you should now see the option to prepare a production release.
+</li>
+<li>Follow the remaining steps to submit your app for review.
+</li>
+</ol>
+<p>Google usually removes the restriction within 1–2 business days after the 14-day period ends successfully.</p>
+<h2>Step 11: Common Reasons the Test Does Not Count</h2>
+<ul>
+<li>Testers used the same device or account.
+</li>
+<li>The app was uninstalled before 14 days.
+</li>
+<li>Testers did not opt in through the official link.
+</li>
+<li>The closed test was set to internal testing instead of closed testing.
+</li>
+<li>Fewer than 12 unique testers completed the full period.
+</li>
+<li>The test track was paused or set back to draft.
+</li>
+</ul>
+<p>Double-check each of these before assuming the test failed.</p>
+<h2>Troubleshooting: Google Play Closed Testing App Not Available</h2>
+<p>Here are concrete fixes for the most frequent problems:</p>
+<ul>
+<li><strong>Error still shows after 14 days</strong>: Wait 48 hours and refresh the page. Google’s systems update in batches.
+</li>
+<li><strong>“No testers found”</strong>: Make sure the email list is selected in the track settings and that testers have clicked the opt-in link.
+</li>
+<li><strong>App not appearing in testers’ Play Store</strong>: The invitation link must be used. Direct Play Store search will not show a closed test app.
+</li>
+<li><strong>Test reset after adding new testers</strong>: Adding or removing testers can restart the 14-day clock for the entire group. Add all 12 before starting the count.
+</li>
+<li><strong>Account is too new</strong>: New personal developer accounts sometimes require the closed test to be active for longer than 14 days on the first attempt. Keep the test running and check again after day 18–21.
+</li>
+<li><strong>Policy violations blocking progression</strong>: Even with 12 testers, unresolved issues in privacy policy, data safety form, or content rating will keep production unavailable. Fix these first.
+</li>
+<li><strong>Metrics not updating</strong>: Open the app on each tester device at least once per day. Background-only installation usually does not register as active use.
+</li>
+</ul>
+<p>If you have followed every step and the restriction remains after 21 days, review your app’s <strong>Publishing overview</strong> page for any remaining checklist items.</p>
+<h2>Using a Managed Closed-Testing Service</h2>
+<p>Solo developers often struggle to find and manage 12 reliable testers who will keep an app installed for 14 full days. 12 Play Testers is a managed closed-testing service built specifically for KubeAI users and independent Android developers on new Google Play accounts.</p>
+<p>The service handles tester recruitment, daily usage confirmation, and provides the exact Play Console metrics needed to clear the “google play closed testing app not available” block.</p>
+<p>For a quote and current availability, visit the contact page at https://play.kubeai.info/contact/ or email quotes@kubeai.info.</p>
+<hr>
+<p><em>Draft prepared with AI assistance (Grok). Every guide is reviewed by the KubeAI team before publishing.</em></p>
+<p>Publisher: Yacine Zairi</p>
+<p>Questions or a quote? <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> or the <a href="/contact/">contact page</a>.</p>
+<p>Spotted an error? <a href="mailto:corrections@kubeai.info">corrections@kubeai.info</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">12 Play Testers, a KubeAI service &middot; <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> &middot; <a href="https://kubeai.info">kubeai.info</a> &middot; <a href="https://www.youtube.com/@KubeAI">YouTube @KubeAI</a> &middot; <a href="/about/">About</a> &middot; <a href="/contact/">Contact</a> &middot; <a href="/privacy/">Privacy</a></div>
+</footer>
+</body>
+</html>
