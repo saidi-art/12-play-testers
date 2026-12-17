@@ -6,6 +6,6 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "@netlify/blobs": "11.1.12"
+    "@netlify/blobs": "11.1.13"
   }
 }
