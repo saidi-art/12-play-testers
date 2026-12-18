@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Upload AAB to Google Play Console — 12 Play Testers</title>
+<meta name="description" content="As a solo Android developer with a new personal Google Play developer account, uploading your Android App Bundle (AAB) is a key step toward testing and eve">
+<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="https://play.kubeai.info/guides/how-to-upload-aab-to-google-play-console/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="12 Play Testers">
+<meta property="og:title" content="How to Upload AAB to Google Play Console">
+<meta property="og:description" content="As a solo Android developer with a new personal Google Play developer account, uploading your Android App Bundle (AAB) is a key step toward testing and eve">
+<meta property="og:url" content="https://play.kubeai.info/guides/how-to-upload-aab-to-google-play-console/">
+<meta name="twitter:card" content="summary">
+<style>
+.prose{max-width:720px;padding-bottom:80px}
+.prose h1{font-size:clamp(32px,4.6vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:44px 0 14px}
+.prose h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 8px}
+.prose p{color:var(--slate);margin:0 0 12px}
+.prose ul,.prose ol{margin:10px 0 16px;padding-left:20px}
+.prose li{color:var(--slate);margin:6px 0}
+.prose a{color:var(--done);text-decoration:underline}
+.prose hr{border:0;border-top:1px solid var(--line,#e5e5e5);margin:28px 0}
+</style>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "Article", "headline": "How to Upload AAB to Google Play Console", "url": "https://play.kubeai.info/guides/how-to-upload-aab-to-google-play-console/", "author": {"@type": "Organization", "name": "KubeAI", "url": "https://kubeai.info"}, "publisher": {"@type": "Person", "name": "Yacine Zairi"}}
+</script>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <a class="brand" href="/">12 Play Testers</a>
+    <nav aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+    <a class="btn btn-dark btn-sm" href="/#contact">Get in touch</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="prose">
+    <h1>How to Upload AAB to Google Play Console</h1>
+<p>As a solo Android developer with a new personal Google Play developer account, uploading your Android App Bundle (AAB) is a key step toward testing and eventual production release. New personal accounts must complete a closed test with at least 12 opted-in testers who have remained opted in for 14 consecutive days before you can apply for production access.</p>
+<p>This guide walks you through preparing and uploading your AAB file, setting up the required closed test, and what to do next. All steps use the current Google Play Console interface.</p>
+<h2>Prepare Your Android App Bundle</h2>
+<p>Before uploading, build a signed AAB that meets Google Play requirements.</p>
+<ul>
+<li>Use Android Studio (version 3.2 or newer) or the Gradle command line.
+</li>
+<li>In Android Studio, go to <strong>Build &gt; Generate Signed Bundle/APK</strong>.
+</li>
+<li>Select <strong>Android App Bundle</strong>.
+</li>
+<li>Choose or create an upload keystore. This becomes your upload key.
+</li>
+<li>Ensure your app&#x27;s <code>versionCode</code> is higher than any previous uploads and does not exceed 2,100,000,000.
+</li>
+<li>Set your target SDK to meet the current Google Play minimum (check the Play Console dashboard for the exact requirement).
+</li>
+<li>The base module compressed download size must stay under 500 MB. The total across all modules and asset packs for any device must stay under 4 GB.
+</li>
+</ul>
+<p>Run a local test by using <strong>Build &gt; Build Bundle(s)</strong> and then deploying the generated APKs to a physical device via the &quot;APK from app bundle&quot; option.</p>
+<p><strong>Important:</strong> Enroll in Play App Signing. For new apps, this happens automatically when you upload your first AAB. Google will manage the final signing key while you sign uploads with your upload key.</p>
+<h2>Create Your App in Google Play Console</h2>
+<ol>
+<li>Sign in to the <a href="https://play.google.com/console">Google Play Console</a>.
+</li>
+<li>Click <strong>All apps</strong> &gt; <strong>Create app</strong>.
+</li>
+<li>Enter your app name, select the default language, and choose whether it is an app or a game.
+</li>
+<li>Accept the declarations about your app&#x27;s content and policies.
+</li>
+<li>Click <strong>Create app</strong>. This registers your package name permanently.
+</li>
+</ol>
+<p>Complete the basic setup:</p>
+<ul>
+<li>Go to <strong>App content</strong> and fill in the privacy policy, app access instructions, and other required sections.
+</li>
+<li>Under <strong>Store listing</strong>, add screenshots, a feature graphic, a short description, and a full description. Use at least two screenshots for phones.
+</li>
+<li>In <strong>Pricing and distribution</strong>, set your app as free or paid and select target countries.
+</li>
+</ul>
+<h2>Upload Your AAB to a Closed Testing Track</h2>
+<p>New personal accounts cannot access the Production track until the closed test requirement is met. Use the closed testing track for your 12-tester requirement.</p>
+<ol>
+<li>In the left menu, go to <strong>Test and release</strong> &gt; <strong>Closed testing</strong>.
+</li>
+<li>If this is your first time, click <strong>Create closed testing track</strong> or use the default track.
+</li>
+<li>Click <strong>Create new release</strong>.
+</li>
+<li>On the release page, click <strong>Upload</strong> or drag your signed <code>.aab</code> file into the upload area.
+</li>
+<li>Wait for the file to process. The console will validate the bundle, check the signing certificate, version code, and target SDK.
+</li>
+<li>After successful upload, review the <strong>App bundles</strong> and <strong>APKs</strong> tabs. You can download the generated split APKs to test on different devices.
+</li>
+<li>Enter release notes for testers (visible in the opt-in link).
+</li>
+<li>Click <strong>Save</strong> at the bottom.
+</li>
+</ol>
+<h2>Add and Manage Your 12 Closed Testers</h2>
+<ol>
+<li>Still on the closed testing page, scroll to the <strong>Testers</strong> section.
+</li>
+<li>Choose how to add testers:
+<ul>
+<li>Upload a CSV file with email addresses (one per line).
+</li>
+<li>Add them manually.
+</li>
+<li>Use a Google Group (recommended for easier management).
+</li>
+</ul>
+</li>
+<li>Add at least 12 unique Google accounts (Gmail or Google Workspace). Testers must use real accounts on physical devices — emulators do not count.
+</li>
+<li>Copy the <strong>Opt-in URL</strong> shown on the page and send it to your testers.
+</li>
+<li>Ask each tester to:
+<ul>
+<li>Click the opt-in link while signed in on their device.
+</li>
+<li>Accept the invitation.
+</li>
+<li>Download and install the app from the Google Play Store using the provided tester link.
+</li>
+</ul>
+</li>
+<li>Instruct testers to open and use the app at least once per day for 14 consecutive days. Google tracks usage automatically.
+</li>
+</ol>
+<p>The console dashboard will show your progress toward the 12 testers with 14 consecutive days of opt-in. Check this regularly under the closed testing overview.</p>
+<h2>Review and Roll Out the Closed Test Release</h2>
+<ol>
+<li>After uploading the AAB and adding testers, return to the release page.
+</li>
+<li>Click <strong>Review release</strong>.
+</li>
+<li>Fix any warnings shown (for example, missing graphics or policy issues).
+</li>
+<li>If everything is ready, click <strong>Start rollout to closed testing</strong>.
+</li>
+<li>Confirm the action. The app becomes available to opted-in testers within minutes to hours.
+</li>
+</ol>
+<p>Monitor the <strong>Statistics</strong> and <strong>User feedback</strong> tabs for crash reports and tester comments. Update the AAB as needed by increasing the version code, rebuilding, and uploading a new release to the same track.</p>
+<h2>Apply for Production Access</h2>
+<p>Once the console shows that you have at least 12 testers opted in for 14 consecutive days:</p>
+<ol>
+<li>Go to the <strong>Dashboard</strong> in Play Console.
+</li>
+<li>Look for the banner or section about production access.
+</li>
+<li>Click to apply and answer the questions about your closed test.
+</li>
+<li>Submit the request. Google reviews it and enables the Production track if criteria are met.
+</li>
+</ol>
+<p>After approval, you can create a production release by following similar upload steps under <strong>Test and release &gt; Production</strong>.</p>
+<h2>Troubleshooting Common Upload and Testing Issues</h2>
+<p>Here are concrete fixes for problems solo developers often face.</p>
+<p><strong>Upload fails with &quot;Bundle is invalid&quot; or bundletool error</strong></p>
+<ul>
+<li>Run <code>bundletool build-apks yourapp.aab --output=test.apks</code> locally. Fix any errors it reports.
+</li>
+<li>Check that all native libraries support the same set of ABIs across modules.
+</li>
+<li>Delete any <code>.DS_Store</code> files on macOS or hidden files that may have been included.
+</li>
+<li>Update Gradle and your compile SDK to the latest stable versions.
+</li>
+<li>Try a hard refresh of the Play Console page (Ctrl+Shift+R or Cmd+Shift+R).
+</li>
+</ul>
+<p><strong>Wrong package name or signing certificate error</strong></p>
+<ul>
+<li>The package name in your AAB must exactly match the one created when you first made the app.
+</li>
+<li>Use the same upload keystore for all future updates.
+</li>
+<li>If you see a certificate mismatch, you may need to contact Play Console support through the Help page.
+</li>
+</ul>
+<p><strong>Testers not counting toward the 12/14-day requirement</strong></p>
+<ul>
+<li>Confirm testers are using physical Android devices with their own Google accounts.
+</li>
+<li>Make sure they opt in via the link and install from the Play Store (not sideloading).
+</li>
+<li>They must open and use the app daily. Background usage alone may not register.
+</li>
+<li>The 14 days must be consecutive while opted in. If someone opts out and back in, the counter resets for that tester.
+</li>
+<li>Check the closed testing dashboard for exact numbers. It can take up to 48 hours to update.
+</li>
+</ul>
+<p><strong>App size or target SDK rejection</strong></p>
+<ul>
+<li>Reduce assets or use Play Asset Delivery for large content.
+</li>
+<li>Update your <code>targetSdkVersion</code> in <code>build.gradle</code> to the required level and rebuild.
+</li>
+</ul>
+<p><strong>Release review delays or policy warnings</strong></p>
+<ul>
+<li>Double-check your store listing, privacy policy, and app content declarations.
+</li>
+<li>Fix all items listed in the <strong>App content</strong> and <strong>Store listing</strong> sections before requesting rollout.
+</li>
+</ul>
+<p><strong>Browser upload problems</strong></p>
+<ul>
+<li>Use the latest version of Chrome.
+</li>
+<li>Clear cache and cookies or try an incognito window.
+</li>
+<li>Temporarily disable antivirus, VPN, or browser extensions.
+</li>
+</ul>
+<p>Keep detailed records of your tester list, upload version codes, and dashboard screenshots. This helps if you need to contact support.</p>
+<p>Completing the closed test requirement is a necessary step for new personal developer accounts. Many solo developers use a managed closed-testing service like 12 Play Testers to quickly reach 12 active, opted-in testers who meet the 14 consecutive days of usage.</p>
+<p>For a quote on using 12 Play Testers for your next closed test, visit the contact page at https://play.kubeai.info/contact/ or email quotes@kubeai.info.</p>
+<hr>
+<p><em>Draft prepared with AI assistance (Grok). Every guide is reviewed by the KubeAI team before publishing.</em></p>
+<p>Publisher: Yacine Zairi</p>
+<p>Questions or a quote? <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> or the <a href="/contact/">contact page</a>.</p>
+<p>Spotted an error? <a href="mailto:corrections@kubeai.info">corrections@kubeai.info</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">12 Play Testers, a KubeAI service &middot; <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> &middot; <a href="https://kubeai.info">kubeai.info</a> &middot; <a href="https://www.youtube.com/@KubeAI">YouTube @KubeAI</a> &middot; <a href="/about/">About</a> &middot; <a href="/contact/">Contact</a> &middot; <a href="/privacy/">Privacy</a></div>
+</footer>
+</body>
+</html>
