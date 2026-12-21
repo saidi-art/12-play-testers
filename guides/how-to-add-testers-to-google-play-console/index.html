@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Add Testers to Google Play Console for Your Required Closed Test — 12 Play Testers</title>
+<meta name="description" content="If you have a new personal Google Play developer account, you must complete a closed test with at least 12 opted-in testers who remain opted in for 14 cons">
+<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="https://play.kubeai.info/guides/how-to-add-testers-to-google-play-console/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="12 Play Testers">
+<meta property="og:title" content="How to Add Testers to Google Play Console for Your Required Closed Test">
+<meta property="og:description" content="If you have a new personal Google Play developer account, you must complete a closed test with at least 12 opted-in testers who remain opted in for 14 cons">
+<meta property="og:url" content="https://play.kubeai.info/guides/how-to-add-testers-to-google-play-console/">
+<meta name="twitter:card" content="summary">
+<style>
+.prose{max-width:720px;padding-bottom:80px}
+.prose h1{font-size:clamp(32px,4.6vw,46px);font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:44px 0 14px}
+.prose h2{font-size:22px;letter-spacing:-.01em;margin:34px 0 8px}
+.prose p{color:var(--slate);margin:0 0 12px}
+.prose ul,.prose ol{margin:10px 0 16px;padding-left:20px}
+.prose li{color:var(--slate);margin:6px 0}
+.prose a{color:var(--done);text-decoration:underline}
+.prose hr{border:0;border-top:1px solid var(--line,#e5e5e5);margin:28px 0}
+</style>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "Article", "headline": "How to Add Testers to Google Play Console for Your Required Closed Test", "url": "https://play.kubeai.info/guides/how-to-add-testers-to-google-play-console/", "author": {"@type": "Organization", "name": "KubeAI", "url": "https://kubeai.info"}, "publisher": {"@type": "Person", "name": "Yacine Zairi"}}
+</script>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <a class="brand" href="/">12 Play Testers</a>
+    <nav aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+    <a class="btn btn-dark btn-sm" href="/#contact">Get in touch</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="prose">
+    <h1>How to Add Testers to Google Play Console for Your Required Closed Test</h1>
+<p>If you have a new personal Google Play developer account, you must complete a closed test with at least 12 opted-in testers who remain opted in for 14 consecutive days before you can apply for production access. This guide walks you through the exact steps in the Play Console to set up the test, add testers, roll out your app, and monitor progress.</p>
+<p>Follow these steps in order. The process uses email lists for testers, which is the most straightforward method for solo developers.</p>
+<h2>Prerequisites Before You Start</h2>
+<ul>
+<li>Your app must be fully set up in the Play Console with a completed store listing, privacy policy, content rating, and all required graphics.
+</li>
+<li>Upload a signed APK or App Bundle to the closed testing track (use the same version code you plan to test).
+</li>
+<li>Have at least 15–20 real tester email addresses ready. These must be Google accounts the testers actually use on their Android devices. Do not use the same account multiple times.
+</li>
+<li>Tell your testers in advance: they will need to install the app from a specific opt-in link, keep it installed, and use it regularly for the full period.
+</li>
+</ul>
+<h2>Step 1: Navigate to Closed Testing in Play Console</h2>
+<ol>
+<li>Sign in to the <a href="https://play.google.com/console">Google Play Console</a>.
+</li>
+<li>Select your app from the list.
+</li>
+<li>In the left menu, go to <strong>Testing &amp; Release</strong> &gt; <strong>Testing</strong> &gt; <strong>Closed testing</strong>.
+</li>
+</ol>
+<p>You will see a default closed testing track. If you have not created one yet, click <strong>Create closed testing track</strong> (or <strong>Manage track</strong> if it already exists).</p>
+<h2>Step 2: Create an Email List for Testers</h2>
+<p>Email lists let you reuse the same group of testers across apps or future tests.</p>
+<ol>
+<li>On the Closed testing page, click <strong>Manage track</strong>.
+</li>
+<li>Switch to the <strong>Testers</strong> tab.
+</li>
+<li>Under the Testers section, click <strong>Create email list</strong>.
+</li>
+<li>Enter a clear list name, for example <code>MyApp-ClosedTest-Group1</code>. This name is only visible to you.
+</li>
+<li>Add email addresses. Type them separated by commas, or click <strong>Upload CSV file</strong> and upload a file with one email per line. Avoid CSV files saved with UTF-8 BOM.
+</li>
+<li>Click <strong>Save changes</strong> then <strong>Create</strong>.
+</li>
+</ol>
+<p>The list is now saved in your account and can be selected for this or other tracks.</p>
+<h2>Step 3: Add Testers to Your Closed Testing Track</h2>
+<ol>
+<li>Still on the <strong>Testers</strong> tab of your closed testing track, make sure <strong>Email</strong> is selected (it is by default).
+</li>
+<li>Check the box next to the email list you just created.
+</li>
+<li>(Optional but recommended) Enter a feedback URL or email address. This appears on the tester opt-in page so users can easily report bugs.
+</li>
+<li>Click <strong>Save changes</strong>.
+</li>
+</ol>
+<p>At this point the testers are added to the track, but they cannot access the app until you roll out a release.</p>
+<h2>Step 4: Prepare and Roll Out a Release</h2>
+<ol>
+<li>On the same Closed testing page, go to the <strong>Releases</strong> or <strong>Manage track</strong> section for the track.
+</li>
+<li>Click <strong>Create new release</strong> or <strong>Edit release</strong>.
+</li>
+<li>Upload your signed App Bundle (recommended) or APK.
+</li>
+<li>Fill in the release notes for testers (keep them short and clear, for example: &quot;This is the first test version. Please use the app daily and report any crashes or issues.&quot;).
+</li>
+<li>Review the details, then click <strong>Review release</strong>.
+</li>
+<li>If everything looks correct, click <strong>Start rollout to closed testing</strong> (or <strong>Roll out to testers</strong>).
+</li>
+</ol>
+<p>It can take a few hours for the release to become available after rollout.</p>
+<h2>Step 5: Share the Opt-In Link with Testers</h2>
+<ol>
+<li>Return to the <strong>Testers</strong> tab of your closed testing track.
+</li>
+<li>Copy the <strong>shareable opt-in link</strong> shown on the page.
+</li>
+<li>Send this exact link to every tester via email, WhatsApp, or any method you prefer.
+</li>
+</ol>
+<p><strong>Important instructions to give your testers:</strong></p>
+<ul>
+<li>Open the link on the Android device where they will test (using their Google account).
+</li>
+<li>They will see an opt-in page explaining the test. They must click to join/accept.
+</li>
+<li>After opting in, the app appears in their Google Play library under &quot;My apps &amp; games&quot; &gt; Library or in the testing section.
+</li>
+<li>They must <strong>install</strong> the app from there.
+</li>
+<li>They should keep the app installed and open it at least once per day for the next 14+ days.
+</li>
+<li>Do not uninstall the app during the test period.
+</li>
+</ul>
+<p>Each tester must opt in individually using the link. Adding them to the list alone is not enough.</p>
+<h2>Step 6: Monitor Tester Progress and Engagement</h2>
+<ol>
+<li>Go back to the Closed testing page.
+</li>
+<li>Check the dashboard or Testers tab for the number of opted-in users.
+</li>
+<li>Use the <strong>Pre-launch report</strong> (under Testing) to see crash reports, ANRs, and performance data from real devices.
+</li>
+<li>Check <strong>User feedback</strong> or <strong>Reviews</strong> for any comments from testers.
+</li>
+<li>Look at the production access status on your <strong>Dashboard</strong>. It will show whether you have reached 12 testers opted in for 14 consecutive days.
+</li>
+</ol>
+<p>Google counts a tester only if they have opted in, installed the app, and kept it active on their device for the full continuous period. If someone opts out or uninstalls, their days reset and they no longer count toward the 12.</p>
+<p>Stay above 12 testers (aim for 15–20) in case a few drop off. The 14 days must be consecutive for each person.</p>
+<h2>Step 7: Apply for Production Access</h2>
+<p>Once the Play Console shows that you have at least 12 testers who have been continuously opted in for the last 14 days:</p>
+<ol>
+<li>Go to your app <strong>Dashboard</strong>.
+</li>
+<li>Find the section to apply for production access.
+</li>
+<li>Answer all questions honestly about your testing process, feedback received, issues fixed, and why your app is ready for production.
+</li>
+<li>Submit the application.
+</li>
+</ol>
+<p>Google reviews your answers and testing data. If approved, the Production track becomes available.</p>
+<h2>Troubleshooting Common Issues</h2>
+<ul>
+<li><strong>Testers cannot see or install the app</strong>: Wait up to 4–6 hours after rollout. Make sure they use the exact opt-in link on the correct Google account. They may need to refresh their Play Store or restart the device.
+</li>
+<li><strong>Number of opted-in testers is lower than expected</strong>: Confirm every tester clicked the opt-in link and installed the app. Adding emails only registers them; actual opt-in and installation are required. Check that testers did not use a different Google account.
+</li>
+<li><strong>&quot;More testing required&quot; message after 14 days</strong>: This usually means not all 12 testers had the app installed and active every day, or engagement was too low. Some testers may have uninstalled, opted out temporarily, or not opened the app regularly. Restart the count with the same or new testers. Keep the test running longer (18–21 days) to be safe.
+</li>
+<li><strong>Pre-launch report shows errors</strong>: Fix any crashes or policy violations before applying for production. Update the app on the closed track and let testers install the new version.
+</li>
+<li><strong>Link not working or testers see &quot;unavailable&quot;</strong>: The rollout may still be processing. Double-check that the release status shows &quot;Active&quot; on the closed testing track.
+</li>
+<li><strong>No progress shown in console</strong>: There is sometimes a delay of 24–48 hours before opted-in numbers and days update. Ask testers to confirm they have the app installed and are using it.
+</li>
+<li><strong>Testers report they cannot find the app</strong>: Instruct them to go to the Google Play Store app &gt; tap their profile icon &gt; Manage apps &amp; device &gt; Manage &gt; select the test version from the list.
+</li>
+</ul>
+<p>Keep communication open with your testers. Send them a short guide with screenshots of how to opt in and where to find the app in their library. Ask them to report any problems immediately so you can push updates to the closed track.</p>
+<p>Closed testing is a required step for new personal accounts, but it also gives you real feedback that improves your app before it reaches millions of users.</p>
+<p>If finding and managing 12–20 reliable testers who will stay committed for 14+ days is difficult as a solo developer, 12 Play Testers offers a managed closed-testing service. Visit the contact page at https://play.kubeai.info/contact/ or email quotes@kubeai.info for a quote.</p>
+<hr>
+<p><em>Draft prepared with AI assistance (Grok). Every guide is reviewed by the KubeAI team before publishing.</em></p>
+<p>Publisher: Yacine Zairi</p>
+<p>Questions or a quote? <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> or the <a href="/contact/">contact page</a>.</p>
+<p>Spotted an error? <a href="mailto:corrections@kubeai.info">corrections@kubeai.info</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">12 Play Testers, a KubeAI service &middot; <a href="mailto:quotes@kubeai.info">quotes@kubeai.info</a> &middot; <a href="https://kubeai.info">kubeai.info</a> &middot; <a href="https://www.youtube.com/@KubeAI">YouTube @KubeAI</a> &middot; <a href="/about/">About</a> &middot; <a href="/contact/">Contact</a> &middot; <a href="/privacy/">Privacy</a></div>
+</footer>
+</body>
+</html>
