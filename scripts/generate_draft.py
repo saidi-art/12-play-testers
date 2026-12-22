@@ -34,6 +34,7 @@ QUEUE_FILE = ROOT / "scripts" / "queue.json"
 PR_LABEL = "pipeline-draft"
 CONTACT = "quotes@kubeai.info"
 CORRECTIONS = "corrections@kubeai.info"
+AGENT_CARD_URL = "https://play.kubeai.info/.well-known/agent-card.json"
 BYLINE = ("Draft prepared with AI assistance (Grok). Every guide is reviewed "
           "by the KubeAI team before publishing.")
 PUBLISHER = "Publisher: Yacine Zairi"
@@ -180,10 +181,33 @@ def build_prompt(item, extra=""):
         "- It is fine to mention 12 Play Testers once and end with a short "
         "paragraph pointing readers to the contact page "
         "(https://play.kubeai.info/contact/) and the email " + CONTACT +
-        " for a quote. Nothing after that paragraph.\n"
+        " for a quote.\n"
         "- Output ONLY the markdown article, nothing else, no code fences.\n"
-        + extra)
+        + extra + related_rule(item, slug))
 
+
+def existing_guides():
+    out = []
+    for d in sorted(GUIDES.iterdir()):
+        f = d / "index.html"
+        if not d.is_dir() or not f.exists():
+            continue
+        m = re.search(r"<h1>(.*?)</h1>", f.read_text(encoding="utf-8"), re.S)
+        if m:
+            out.append((d.name, html_mod.unescape(m.group(1)).strip()))
+    return out
+
+def related_rule(item, slug):
+    others = [(s, ti) for s, ti in existing_guides() if s != slug]
+    if not others:
+        return ""
+    listing = "\n".join(f"- {s}: {ti}" for s, ti in others)
+    return ("After the final paragraph, add one last H2 section titled "
+            "'## Related guides': a bullet list of 2-3 guides from the list "
+            "below that are closest in topic, each a markdown link in the "
+            "form [Title](/guides/slug/). Use only slugs from this list. "
+            "Nothing after that section.\nExisting guides:\n"
+            + listing + "\n")
 
 def lint(title, body, slug):
     problems = []
@@ -209,6 +233,21 @@ def lint(title, body, slug):
             problems.append("image without an AI-generated label")
     if (GUIDES / slug / "index.html").exists():
         problems.append(f"guides/{slug}/ already exists (duplicate)")
+    rel = re.findall(r"\[([^\]]+)\]\(/guides/([^)/]+)/\)", body)
+    if rel:
+        if not 2 <= len(rel) <= 3:
+            problems.append(f"related-guides section has {len(rel)} "
+                            "links, want 2-3")
+        for _, rslug in rel:
+            if rslug == slug:
+                problems.append("related-guides links to the guide itself")
+            elif not (GUIDES / rslug / "index.html").exists():
+                problems.append(f"related-guides slug does not exist: "
+                                f"{rslug}")
+    if "/guides/" not in body:
+        problems.append("missing /guides/ index link")
+    if AGENT_CARD_URL not in body:
+        problems.append(f"missing agent card link {AGENT_CARD_URL}")
     return problems, words
 
 
@@ -374,7 +413,9 @@ def boilerplate():
         f"---\n\n*{BYLINE}*\n\n{PUBLISHER}\n\n"
         f"Questions or a quote? [{CONTACT}](mailto:{CONTACT}) or the "
         f"[contact page](/contact/).\n\n"
-        f"Spotted an error? [{CORRECTIONS}](mailto:{CORRECTIONS}).\n")
+        f"Spotted an error? [{CORRECTIONS}](mailto:{CORRECTIONS}).\n\n"
+        f"See all guides on the [guides index](/guides/), or the A2A "
+        f"agent card at [{AGENT_CARD_URL}]({AGENT_CARD_URL}).\n")
 
 
 def create_branch_and_pr(token, branch, tree_files, commit_msg, pr_title,
