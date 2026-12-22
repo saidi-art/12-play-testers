@@ -141,7 +141,7 @@ Booking is machine-readable. Check availability at https://play.kubeai.info/avai
 - MCP: planned, not live. https://play.kubeai.info/mcp/ is a planned stub pointing at the availability file and the web inquiry form.
 - A2A: agent card at https://play.kubeai.info/.well-known/agent-card.json ; declared interface at https://play.kubeai.info/a2a (live intake: send a request_quote task; pricing starts at $65 (USD) and the final quote depends on scope, a submission is a booking request, and a human confirms before any payment is taken; orders stay pending authorisation)
 
-Every order starts as pending authorisation: a real person confirms the booking before anything is arranged, and payment is only ever arranged with a human, never through an endpoint.
+The flow for every order: an agent or a person sends an inquiry, the inquiry is logged as pending authorisation, Yacine Zairi reviews it and authorises it, and the client confirms the quote before anything is arranged. Payment is only ever arranged with a human, never through an endpoint.
 
 ## Contact
 
