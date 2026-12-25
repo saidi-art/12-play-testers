@@ -73,6 +73,7 @@ The service is built for apps made with AI by solo developers and indie creators
 - [How to Track Google Play Closed Testing for the 12-Tester Requirement](https://play.kubeai.info/guides/how-to-track-google-play-closed-testing/): Published 25 November 2026.
 - [How to Upload AAB to Google Play Console](https://play.kubeai.info/guides/how-to-upload-aab-to-google-play-console/): Published 18 December 2026.
 - [Play Console Testing Requirements for Personal Accounts](https://play.kubeai.info/guides/play-console-testing-requirements-for-personal-accounts/): Published 3 December 2026.
+- [Ways to Complete the Google Play 12-Tester, 14-Day Closed Test: Options Compared](https://play.kubeai.info/guides/ways-to-complete-google-play-closed-testing/): Published 25 December 2026.
 
 ## About KubeAI
 
